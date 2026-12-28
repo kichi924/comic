@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1796037593421,
+      "tag": "0000_jobs_shares",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1796721856866,
+      "tag": "0001_cute_kang",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1796722040130,
+      "tag": "0002_lazy_arachne",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>生漫 · 洗护日记打样台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f2ec;font:15px/1.6 system-ui,sans-serif;color:#242541}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #d9d5cf;padding:17px 5%}b{font-size:23px;letter-spacing:.06em}b span{font-size:14px;font-weight:500}small,.note{color:#65657a;font-size:13px}.good{color:#20695c}main{display:grid;grid-template-columns:minmax(375px,450px) minmax(360px,570px);max-width:1110px;padding:28px 26px;gap:48px;margin:auto;align-items:start}h1{font-size:25px;letter-spacing:-.03em;margin:0}h2{font-size:17px;margin:0 0 10px}p{margin:5px 0 12px}section{background:white;padding:17px 20px;border:1px solid #e3e1dd;border-radius:15px;margin:13px 0}input,button,.file{font:inherit;border-radius:9px;padding:9px 11px;max-width:100%}input[type=text]{display:block;width:100%;margin-top:4px;background:#fafafa;border:1px solid #d8d8df;color:#232338}label{display:block;font-size:14px}label+label{margin-top:10px}button,.file{border:0;cursor:pointer;font-weight:600;display:inline-block;text-align:center;color:#292848;background:#eeedf6}.file:focus-within{outline:2px solid blue}.file input{position:absolute;opacity:0;width:1px;height:1px}button:hover,.file:hover{filter:brightness(.95)}button:disabled{cursor:default;opacity:.45}nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}nav{margin:8px 0 10px}nav button{flex:1;padding:8px 3px}button[aria-pressed=true]{color:white;background:#272540}.primary{background:#bb3b21;color:white}.wide{width:100%}video{width:100%;max-height:230px;background:#19192a;margin-top:10px}input[type=range]{flex:1;accent-color:#bf3b21}input[type=checkbox]{accent-color:#272540}#stage{position:sticky;top:14px;display:flex;align-items:center;flex-direction:column}canvas{width:100%;max-width:min(544px,56vh);height:auto;box-shadow:0 10px 28px #43383622;border:1px solid #e7e1d6;cursor:pointer}#stage .row{margin:13px 0 6px;justify-content:center}.saved{width:100%}#message{min-height:20px;margin:5px 0;color:#9c341a}details{margin-top:8px;width:100%;font-size:13px}summary{cursor:pointer;text-align:center}a{color:#334778}button,label.file{touch-action:manipulation}a,button,input{outline-offset:3px}@media(max-width:820px){main{display:flex;flex-direction:column;gap:6px;padding:16px;max-width:540px}#stage{position:static;order:-1;width:100%}canvas{max-width:min(98%,41vh)}header{padding:9px 5%}b{font-size:20px}input[type=text]{font-size:16px}section{padding:16px}h1{font-size:21px}main>div{width:100%}}
+</style>
+<header><b>生漫 <span>　/　洗护日记打样台</span></b><small class="good">本机处理 · 无需联网</small></header>
+<main><div>
+<h1>用四个镜头，讲一次变身</h1>
+<p class="note">用已授权的照片，或从本机视频里暂停取帧。每格手动选图、写短句。默认小狗是示意插画。</p>
+<section><h2>01　定个标题</h2><label>日记标题<input type=text id="name" value="豆包的洗护日记" maxlength="14"></label>
+<label>落款 · 可留空<input type=text id="signature" maxlength="24" placeholder="例如  毛球洗护屋  ·  6 月 18 日"></label></section>
+<section><h2>02　选择一格，替换画面</h2>
+<nav id="tabs"></nav><div class="row">
+<label class="file primary">选一张照片<input type="file" accept="image/*" id="photo"></label>
+<label class="file" style="margin:0">打开视频<input type=file accept="video/*" id="clip"></label>
+<button id="undo">恢复插画</button></div>
+<div id="player" hidden><video controls playsinline preload="metadata" id="v"></video><button id="capture" class="wide">暂停并取当前帧</button></div>
+<div id="message" role=status></div>
+<div id="crop" hidden><div class="row">大小<input id="zoom" aria-label="大小" type=range min="100" max="240"></div>
+<div class="row">左右<input id="cx" aria-label="水平取景" type=range min="0" max="100"></div>
+<div class="row">上下<input id="cy" aria-label="垂直取景" type=range min="0" max="100"></div></div>
+<label>角标<input type=text id="tag" maxlength="5"></label>
+<label>短句 · 换图后按真实画面填写<input type=text id="line" maxlength="18" placeholder="一句话，也可以留白"></label>
+</section>
+<section><h2>03　试卖与交付</h2>
+<p class="note">先确认花色、名字、动作及故事顺序。四格都换成真实素材后，可取消样张水印。交付前取得客户确认，公开展示另征授权。</p>
+<label>门店试卖价（元）<input id="price" type=number min=0.01 step=0.01 placeholder="填写价格" style="width:112px;border:1px solid #ccc;margin-bottom:9px"></label>
+<button id="ad" class="wide">导出带价格的门店介绍图</button>
+<p class="note">介绍图自动带样张标记。插图仅表示排版。对外试卖请先换成获准展示的真实案例。正式交付时用预览下方的「导出 PNG」。</p>
+<button id="reset">清空本次素材</button></section>
+<p class="note">独立离线工具，不调用 AI、不自动保存。刷新、关闭或系统回收页面会丢失进度，请及时导出。若手机文件预览不支持交互，请用电脑 Chrome 或 Edge 打开 HTML。仅使用可信设备和已获授权的素材。</p>
+</div>
+<div id="stage">
+<canvas id="art" width=1080 height=1480 aria-label="洗护日记四格预览"></canvas>
+<div class="row"><label><input type=checkbox id="proof" checked disabled>样张水印</label><button class=primary id="save">导出 PNG</button></div>
+<small id="count"></small>
+<details id="fallback"><summary>下载不便？展开后长按图片保存</summary><img class="saved" alt="导出图片" id="saved"></details>
+</div></main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), c=$('art').getContext('2d'), ink='#27243c', red='#cb4226', white='#fffaf0', tags=['到店','洗澡','吹干','回家'], lines=['刘海快遮住眼睛了','头上顶着一朵泡泡','风一吹，耳朵飞起来','系好小方巾，回家！']
+let idx=0,url='',last='',state,loading=false
+const defaults=i=>({tag:tags[i],line:lines[i],img:null,cx:50,cy:50,zoom:100})
+function rect(x,y,w,h,fill){c.fillStyle=fill;c.fillRect(x,y,w,h)}
+function ellipse(x,y,w,h,fill,stroke=0,angle=0){c.beginPath();c.ellipse(x,y,w,h,angle,0,Math.PI*2);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=ink;c.lineWidth=stroke;c.stroke()}}
+function path(d,fill,stroke=0,color=ink){let p=new Path2D(d);if(fill){c.fillStyle=fill;c.fill(p)}if(stroke){c.lineWidth=stroke;c.strokeStyle=color;c.stroke(p)}}
+function txt(t,x,y,size,max,col=ink,align='center',weight=900){
+ c.fillStyle=col;c.textAlign=align;c.textBaseline='middle'
+ do{c.font=weight+' '+size+'px system-ui,"Microsoft Yahei",sans-serif';size--}while(c.measureText(t).width>max&&size>15)
+ c.fillText(t,x,y,max)
+}
+function star(x,y,s,col){c.save();c.translate(x,y);c.scale(s,s);path('M0 -36 Q3 -3 28 0 Q3 3 0 36 Q-3 3 -28 0 Q-3 -3 0 -36',col);c.restore()}
+function puppy(i){
+ const fur='#f4b451',ear='#a95b37'
+ rect(0,0,480,438,['#f8c9bb','#a6dadc','#ffcf6a','#afc6e8'][i])
+ for(let y=0;y<438;y+=16)for(let x=0;x<480;x+=16)ellipse(x+(y%32?8:0),y,2,2,'#fff6')
+ c.save();c.translate(243,235);c.rotate([-.10,.08,-.06,.04][i])
+ ellipse(0,204,125,121,fur,8)
+ if(i===3)path('M-108 109 L110 109 L7 218 Z',red,7)
+ for(let s of [-1,1]){
+  c.save();c.scale(s,1)
+  ellipse(141,i===2?-57:1,i===2?110:58,i===2?53:115,ear,8,i===2?-.46:-.28)
+  c.restore()
+ }
+ ellipse(0,0,147,138,fur,8)
+ for(let s of [-1,1]){
+  ellipse(s*95,43,24,13,'#eb8357')
+  if(i===1||i===3) {c.save();c.translate(s*68,4);path('M-16 0 Q0 -24 16 0',null,9);c.restore()}
+  else{ellipse(s*67,-2,14,20,ink);ellipse(s*67+3,-9,4,5,'#fff')}
+ }
+ ellipse(0,52,68,56,'#ffe7b5')
+ path('M-25 30 Q-26 13 0 15 Q26 13 25 30 Q12 53 0 53 Q-12 53 -25 30',ink)
+ if(i===3||i===2)path('M-19 72 Q-17 132 14 105 L19 71','#ff8d86',6)
+ path('M0 48 L0 62 Q-19 82 -35 63 M0 62 Q20 82 35 63',null,7)
+ if(i===0)path('M-133 -56 Q-66 -177 20 -124 Q87 -131 125 -62 Q110 1 58 -31 Q24 27 -2 -14 Q-60 28 -64 -28 Q-115 8 -133 -56',fur,7)
+ if(i===1){for(const [x,y,r] of [[-105,-95,34],[-72,-125,44],[-24,-151,54],[41,-117,47],[89,-103,32],[140,-153,22],[-145,125,23],[180,-80,17]]){ellipse(x,y,r,r,'#efffff',4);ellipse(x+6,y-6,r/4,r/4,'#b7edf2')}}
+ c.restore()
+ if(i===2)for(let j=0;j<3;j++){c.save();c.translate(j*25,76+j*24);path('M0 12 Q34 18 82 -1',null,8,white);c.restore()}
+ star(416,64,1,white);star(69,348,.7,white);if(i===3){star(380,373,1.4,white);star(51,142,.65,white)}
+}
+function all(){return state.every(s=>s.img)}
+function draw(){
+ if(!all())$('proof').checked=true
+ $('proof').disabled=!all()
+ c.lineJoin='round';c.lineCap='round'
+ rect(0,0,1080,1480,white);rect(43,47,74,12,red)
+ txt('P E T   D I A R Y    /    0 1',135,53,23,530,ink,'left',700)
+ txt('洗 护 特 辑',1033,53,26,245,red,'right')
+ txt($('name').value.trim()||'洗护日记',43,144,84,875,ink,'left')
+ c.save();c.translate(980,130);c.rotate(.25);ellipse(0,14,33,25,red);for(const [x,y] of [[-37,-13],[-12,-32],[13,-32],[37,-13]])ellipse(x,y,10,14,red);c.restore()
+ state.forEach((s,i)=>{
+  c.save();c.translate(48+i%2*508,225+Math.floor(i/2)*578)
+  rect(-7,-7,494,563,ink);rect(0,0,480,549,'#fff')
+  c.save();c.beginPath();c.rect(0,0,480,438);c.clip()
+  if(s.img){const {width:w,height:h}=s.img,k=Math.min(w/480,h/438)*100/s.zoom
+   c.drawImage(s.img,(w-480*k)*s.cx/100,(h-438*k)*s.cy/100,480*k,438*k,0,0,480,438)
+  }else puppy(i)
+  c.restore();rect(0,438,480,6,ink)
+  const t=(i+1)+'  '+s.tag,tw=60+s.tag.length*30
+  rect(0,0,tw,54,ink);txt(t,tw/2,26,27,tw-16,white)
+  txt(s.line,240,495,36,446)
+  c.restore()
+ })
+ txt($('signature').value.trim()||'洗护日记',43,1419,30,695,ink,'left',700)
+ txt(all()?'PET  DIARY   ✦':'示意插画 · 非全实拍',1036,1419,25,300,red,'right')
+ if($('proof').checked){c.save();c.translate(540,780);c.rotate(-.24);rect(-124,-47,248,94,'#fffaf0ed');c.strokeStyle=red;c.lineWidth=6;c.strokeRect(-124,-47,248,94);txt('样  张',0,-3,51,223,red);c.restore()}
+ $('count').textContent=state.filter(s=>s.img).length+' / 4 格已换图　·　1080 × 1480 PNG'
+ if($('fallback').open)showSaved();else $('saved').removeAttribute('src')
+}
+function showSaved(){$('saved').src=$('art').toDataURL('image/png')}
+$('fallback').ontoggle=()=>{if($('fallback').open)showSaved()}
+function select(i){
+ idx=i;for(let id of ['line','tag','cx','cy','zoom'])$(id).value=state[i][id]
+ $('crop').hidden=!state[i].img;$('undo').disabled=!state[i].img
+ Array.from($('tabs').children).forEach((el,j)=>el.setAttribute('aria-pressed',j===i))
+ $('capture').textContent='暂停并取当前帧到第 '+(idx+1)+' 格'
+ $('message').textContent='正在编辑第 '+(idx+1)+' 格'
+}
+tags.forEach((t,i)=>{let b=document.createElement('button');b.textContent='第 '+(i+1)+' 格';b.onclick=()=>select(i);$('tabs').append(b)})
+$('art').onclick=e=>{const r=e.target.getBoundingClientRect(),y=(e.clientY-r.top)/r.height*1480;if(y>=210&&y<=1366)select(Number(e.clientX-r.left>r.width/2)+(y>=790?2:0))}
+for(let id of ['line','tag','cx','cy','zoom'])$(id).oninput=e=>{state[idx][id]=e.target.value;draw()}
+for(let id of ['name','signature','proof'])$(id).oninput=draw
+function place(src,w,h,i){
+ if(!w||!h)throw Error()
+ const a=document.createElement('canvas'),k=Math.min(1,1800/Math.max(w,h))
+ a.width=Math.max(1,Math.round(w*k));a.height=Math.max(1,Math.round(h*k));a.getContext('2d').drawImage(src,0,0,a.width,a.height)
+ state[i]={...defaults(i),tag:state[i].tag,line:'',img:a};$('proof').checked=true;select(i);draw()
+}
+$('photo').onchange=async e=>{
+ const f=e.target.files[0];if(!f||loading)return
+ const i=idx,o=URL.createObjectURL(f),im=new Image();im.src=o;e.target.value='';loading=true
+ try{await im.decode();place(im,im.naturalWidth,im.naturalHeight,i)}catch{$('message').textContent='照片读取失败，请换用 JPG 或 PNG。'}finally{URL.revokeObjectURL(o);loading=false}
+}
+const v=$('v')
+$('clip').onchange=e=>{
+ const f=e.target.files[0];if(!f)return
+ if(url)URL.revokeObjectURL(url)
+ $('player').hidden=false;v.src=url=URL.createObjectURL(f);e.target.value=''
+}
+v.onerror=()=>{if(url)$('message').textContent='视频无法读取，请用 H.264 MP4，或用截图代替。'}
+$('capture').onclick=()=>{
+ v.pause();if(v.readyState<2||v.seeking){$('message').textContent='请等待画面加载后再取帧。';return}
+ try{place(v,v.videoWidth,v.videoHeight,idx)}catch{$('message').textContent='取帧失败，请改用截图。'}
+}
+$('undo').onclick=()=>{state[idx]=defaults(idx);select(idx);draw()}
+$('save').onclick=()=>{
+ const a=document.createElement('a');a.download='洗护日记'+($('proof').checked?'-样张':'')+'.png';a.href=$('art').toDataURL('image/png');a.click()
+}
+$('ad').onclick=()=>{
+ const price=Number($('price').value)
+ if(!Number.isFinite(price)||price<0.01||price>=10000){alert('请填写有效价格。');return}
+ const poster=document.createElement('canvas');poster.width=1080;poster.height=1920
+ const t=poster.getContext('2d'),old=$('proof').checked
+ $('proof').checked=true;draw()
+ t.fillStyle=ink;t.fillRect(0,0,1080,1920)
+ t.textAlign='center';t.fillStyle=white;t.font='900 72px system-ui,sans-serif';t.fillText('带走一份专属洗护日记',540,115)
+ t.fillStyle='#ffce6a';t.font='600 35px system-ui,sans-serif';t.fillText('四张实拍  ×  宠物昵称  ×  一页故事',540,188)
+ t.drawImage($('art'),86,250,908,1244)
+ t.fillStyle='#ffce6a';t.font='900 66px system-ui,sans-serif';t.fillText('¥ '+price.toFixed(2)+'   /   份',540,1612)
+ t.fillStyle=white;t.font='700 38px system-ui,sans-serif';t.fillText('电子长图一张  ·  可改一次文字  ·  详情请询店员',540,1703,970)
+ t.font='500 31px system-ui,sans-serif';t.fillText(all()?'样张仅供参考，实际作品以您的宠物实拍素材为准':'上图含示意插画，交付为实拍照片配文，不含手绘',540,1796,970)
+ t.fillText('经您同意后制作，未经另行授权不公开展示',540,1854,970)
+ $('proof').checked=old;draw()
+ const a=document.createElement('a');a.download='洗护日记-门店试卖.png';a.href=poster.toDataURL('image/png');a.click()
+}
+function reset(){
+ if(loading)return
+ v.pause();if(url)URL.revokeObjectURL(url);url='';v.removeAttribute('src');v.load()
+ $('player').hidden=true;$('name').value='豆包的洗护日记';$('signature').value='';$('fallback').open=false
+ state=tags.map((_,i)=>defaults(i));select(0);draw()
+}
+$('reset').onclick=()=>{if(confirm('清空当前编辑、照片和视频？请先保存需要的成片。'))reset()}
+reset()
+</script></html>

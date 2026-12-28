@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f3ed" />
+    <meta name="description" content="把一分钟视频变成可编辑、可导出的手机竖屏漫画。" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <title>生漫 — 生活入镜，故事成漫</title>
+    <style>
+      .boot-screen{min-height:100svh;display:grid;place-content:center;padding:32px;background:#f5f3ed;color:#18231f;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+      .boot-card{width:min(360px,calc(100vw - 64px))}.boot-brand{display:grid;place-items:center;width:46px;height:46px;background:#18231f;color:#f5f3ed;font-size:23px}.boot-card h1{margin:24px 0 8px;font-size:24px;font-weight:600}.boot-card p{margin:0;color:#68716c;font-size:13px;line-height:1.7}.boot-track{height:3px;margin:28px 0 18px;background:#dcded8;overflow:hidden}.boot-track i{display:block;width:10%;height:100%;background:#b3262e;transition:width .3s}.boot-steps{display:grid;gap:10px;margin:0;padding:0;list-style:none;font-size:12px;color:#8a918c}.boot-steps li{display:flex;justify-content:space-between;gap:12px}.boot-steps li.active{color:#18231f;font-weight:600}.boot-steps li.done{color:#426250}.boot-error{display:none;margin-top:22px;padding:14px;border:1px solid #d6b7b5;background:#fff8f5;color:#8d2929;font-size:12px;line-height:1.6;overflow-wrap:anywhere}.boot-actions{display:none;gap:10px;margin-top:16px}.boot-actions button{min-height:44px;padding:0 16px;border:1px solid #18231f;background:#18231f;color:white;cursor:pointer}.boot-actions button+button{background:transparent;color:#18231f}.boot-fine{margin-top:22px!important;font-size:11px!important}
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <section id="boot-screen" class="boot-screen" role="status" aria-live="polite">
+      <div class="boot-card">
+        <b class="boot-brand">生</b><h1 id="boot-title">正在打开生漫</h1><p id="boot-message">页面已到达，正在准备应用。</p>
+        <div class="boot-track"><i id="boot-bar"></i></div>
+        <ol class="boot-steps">
+          <li id="boot-step-1" class="active"><span>01 页面连接</span><span>已到达</span></li>
+          <li id="boot-step-2"><span>02 基础脚本</span><span>等待</span></li>
+          <li id="boot-step-3"><span>03 应用模块</span><span>等待</span></li>
+          <li id="boot-step-4"><span>04 首屏渲染</span><span>等待</span></li>
+        </ol>
+        <div id="boot-error" class="boot-error" role="alert"></div>
+        <div id="boot-actions" class="boot-actions"><button onclick="location.reload()">重新加载</button><button id="boot-copy">复制诊断信息</button></div>
+        <p class="boot-fine">若长时间停留，请记下当前步骤；这能区分网络、脚本和渲染问题。</p>
+      </div>
+    </section>
+    <script>
+      (() => {
+        let current = 1
+        let detail = ''
+        let ready = false
+        const message = document.getElementById('boot-message')
+        const errorBox = document.getElementById('boot-error')
+        const actions = document.getElementById('boot-actions')
+        const report = (text) => {
+          detail = text
+          errorBox.textContent = text
+          errorBox.style.display = 'block'
+          actions.style.display = 'flex'
+          document.getElementById('boot-title').textContent = '打开遇到了问题'
+        }
+        window.__frameBoot = {
+          stage(step, text) {
+            if (ready) return
+            current = step
+            message.textContent = text
+            document.getElementById('boot-bar').style.width = (step * 25) + '%'
+            for (let i = 1; i <= 4; i++) {
+              const row = document.getElementById('boot-step-' + i)
+              row.className = i < step ? 'done' : i === step ? 'active' : ''
+              row.lastElementChild.textContent = i < step ? '完成' : i === step ? '进行中' : '等待'
+            }
+          },
+          ready() {
+            ready = true
+            clearTimeout(window.__frameBootTimer)
+            document.getElementById('boot-screen')?.remove()
+          },
+          fail(text) { if (!ready) report(text) }
+        }
+        window.addEventListener('error', event => {
+          if (ready) return
+          const source = event.target?.src || event.target?.href || event.filename || ''
+          report('停在第 ' + current + ' 步：' + (event.message || '资源加载失败') + (source ? '\n' + source : ''))
+        }, true)
+        window.addEventListener('unhandledrejection', event => {
+          if (!ready) report('停在第 ' + current + ' 步：' + String(event.reason?.message || event.reason || '脚本执行失败'))
+        })
+        window.__frameBootTimer = setTimeout(() => {
+          if (!ready) report('停在第 ' + current + ' 步，已超过 20 秒。' + (navigator.onLine ? '设备网络在线，可能是预览服务、脚本资源或应用初始化未响应。' : '设备当前处于离线状态。'))
+        }, 20000)
+        document.getElementById('boot-copy').onclick = async () => {
+          const text = '生漫启动诊断\n步骤：' + current + '\n地址：' + location.href + '\n网络：' + (navigator.onLine ? '在线' : '离线') + '\n时间：' + new Date().toISOString() + '\n' + detail
+          try { await navigator.clipboard.writeText(text); document.getElementById('boot-copy').textContent = '已复制' }
+          catch { document.getElementById('boot-copy').textContent = '请截图当前页面' }
+        }
+      })()
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
