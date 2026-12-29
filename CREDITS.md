@@ -7,3 +7,5 @@
 - 分镜方法参考：Serge Shima，`https://github.com/smixs/visual-skills`，CC BY 4.0。项目内 `skills/storyboard-direction` 改写为真实候选画面的纵向漫画选帧规则，不用于生成无依据的新镜头；许可证与署名见 `skills/licenses/visual-skills-CC-BY-4.0.txt`、`skills/licenses/visual-skills-NOTICE.txt`。
 
 - 生漫 v78 的首页插图与六张 AI 风格展示卡为本次生成的示意素材。视频示例、原本地样图及历史参考资料来自上传的 v77 包，正式发布前请核对其商用授权。
+
+- v79「晴日手记」的相机与花海、「樱花粉」的猫与樱花由本次图像生成工具制作。两幅图均为站点插画，画风卡片仅作预览。

@@ -5,9 +5,10 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#fcfaf6",
-  "theme_color": "#ffda20",
+  "theme_color": "#3e6c56",
   "lang": "zh-CN",
   "icons": [
+    { "src": "/icons/journal.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     {
       "src": "/icons/icon-192.png",
       "sizes": "192x192",

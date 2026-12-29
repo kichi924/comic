@@ -6,18 +6,18 @@
     <meta name="theme-color" content="#fffdf8" />
     <meta name="description" content="把日常视频变成可以回放、分享的漫画。" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="/icons/journal.svg" />
     <title>生漫 — 生活入镜，故事成漫</title>
     <style>
       .boot-screen{min-height:100svh;display:grid;place-content:center;padding:32px;background:#fffdf8;color:#161617;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
-      .boot-card{width:min(360px,calc(100vw - 64px))}.boot-brand{display:grid;place-items:center;width:46px;height:46px;background:#161617;color:#fffdf8;font-size:23px}.boot-card h1{margin:24px 0 8px;font-size:24px;font-weight:600}.boot-card p{margin:0;color:#68716c;font-size:13px;line-height:1.7}.boot-track{height:3px;margin:28px 0 18px;background:#dcded8;overflow:hidden}.boot-track i{display:block;width:10%;height:100%;background:#ffca00;transition:width .3s}.boot-steps{display:grid;gap:10px;margin:0;padding:0;list-style:none;font-size:12px;color:#8a918c}.boot-steps li{display:flex;justify-content:space-between;gap:12px}.boot-steps li.active{color:#161617;font-weight:600}.boot-steps li.done{color:#426250}.boot-error{display:none;margin-top:22px;padding:14px;border:1px solid #d6b7b5;background:#fff8f5;color:#8d2929;font-size:12px;line-height:1.6;overflow-wrap:anywhere}.boot-actions{display:none;gap:10px;margin-top:16px}.boot-actions button{min-height:44px;padding:0 16px;border:1px solid #161617;background:#161617;color:white;cursor:pointer}.boot-actions button+button{background:transparent;color:#161617}.boot-fine{margin-top:22px!important;font-size:11px!important}
+      .boot-card{width:min(360px,calc(100vw - 64px))}.boot-brand{display:grid;place-items:center;width:46px;height:46px;background:transparent;color:#fffdf8;font-size:23px}.boot-card h1{margin:24px 0 8px;font-size:24px;font-weight:600}.boot-card p{margin:0;color:#68716c;font-size:13px;line-height:1.7}.boot-track{height:3px;margin:28px 0 18px;background:#dcded8;overflow:hidden}.boot-track i{display:block;width:10%;height:100%;background:#ffca00;transition:width .3s}.boot-steps{display:grid;gap:10px;margin:0;padding:0;list-style:none;font-size:12px;color:#8a918c}.boot-steps li{display:flex;justify-content:space-between;gap:12px}.boot-steps li.active{color:#161617;font-weight:600}.boot-steps li.done{color:#426250}.boot-error{display:none;margin-top:22px;padding:14px;border:1px solid #d6b7b5;background:#fff8f5;color:#8d2929;font-size:12px;line-height:1.6;overflow-wrap:anywhere}.boot-actions{display:none;gap:10px;margin-top:16px}.boot-actions button{min-height:44px;padding:0 16px;border:1px solid #161617;background:#161617;color:white;cursor:pointer}.boot-actions button+button{background:transparent;color:#161617}.boot-fine{margin-top:22px!important;font-size:11px!important}
     </style>
   </head>
   <body>
     <div id="root"></div>
     <section id="boot-screen" class="boot-screen" role="status" aria-live="polite">
       <div class="boot-card">
-        <img class="boot-brand" src="/icons/brand.svg" alt="生漫"><h1 id="boot-title">正在打开生漫</h1><p id="boot-message">页面已到达，正在准备应用。</p>
+        <img class="boot-brand" src="/icons/journal.svg" alt="生漫"><h1 id="boot-title">正在打开生漫</h1><p id="boot-message">页面已到达，正在准备应用。</p>
         <div class="boot-track"><i id="boot-bar"></i></div>
         <ol class="boot-steps">
           <li id="boot-step-1" class="active"><span>01 页面连接</span><span>已到达</span></li>

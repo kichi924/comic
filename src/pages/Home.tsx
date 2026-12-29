@@ -1,3 +1,4 @@
+import { PersonalSkin } from '@/components/Appearance'
 import MemberCenter from '@/components/MemberCenter'
 import { StoryEvidence } from '@/components/StoryEvidence'
 import { Studio, StyleSelect } from '@/components/Studio'
@@ -27,12 +28,6 @@ import { bindClientLifecycle, ensureClientSession, startClientSession, traceClie
 import { authorizedRedrawPanelCount, degradePanelToOriginal, confirmedRedrawIds, hasPendingRedrawWork, needsUnderstandingBeforeRedrawRecovery, resetPanelForRedraw, serverCreditBalance } from '@/lib/redraw-state'
 import { normalizeGeneratedStoryTitle } from '@contracts/story'
 
-type UiTheme = 'classic' | 'blossom'
-const THEME_KEY = 'shengman_ui_theme'
-function initialTheme(): UiTheme {
-  try { return localStorage.getItem(THEME_KEY) === 'blossom' ? 'blossom' : 'classic' }
-  catch { return 'classic' }
-}
 function restorePanelMotion(panel: ComicPanel): ComicPanel {
   return { ...panel, motionType: 'video', motionSrc: undefined, liveFrames: undefined }
 }
@@ -53,7 +48,6 @@ type UnderstandingResult = {
 
 export default function Home() {
   const [step, setStep] = useState(0)
-  const [uiTheme, setUiTheme] = useState<UiTheme>(initialTheme)
   const [panels, setPanels] = useState<ComicPanel[]>([])
   const [title, setTitle] = useState('未命名故事')
   const [hint, setHint] = useState('')
@@ -73,7 +67,7 @@ export default function Home() {
   const [help,setHelp]=useState(false)
   const [publishOpen,setPublishOpen]=useState(false)
   const [liveShare,setLiveShare]=useState(false)
-  const [capabilities,setCapabilities]=useState({ai:false,redraw:false})
+  const [capabilities,setCapabilities]=useState({ai:false,redraw:false,asr:false,privatePreview:false})
   const lastSignature=useRef('')
   const [localOnly,setLocalOnly]=useState(false)
   const [skipVoice,setSkipVoice]=useState<null | (()=>void)>(null)
@@ -168,10 +162,6 @@ export default function Home() {
     return () => cancelAnimationFrame(frame)
   }, [])
   useEffect(() => bindClientLifecycle(activeJob.current || undefined), [])
-  useEffect(() => {
-    document.documentElement.dataset.uiTheme = uiTheme
-    try { localStorage.setItem(THEME_KEY, uiTheme) } catch { /* 隐私模式下仍保留当前会话主题 */ }
-  }, [uiTheme])
   useEffect(() => {
     if (!styleOpen && !themeOpen) return
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setStyleOpen(false); setThemeOpen(false) } }
@@ -475,7 +465,7 @@ export default function Home() {
       const skipAudio:AudioAnalysis={status:'no_audio',segments:[],transcript:''}
       const linkedJob=activeJob.current
       let voiceActive=true
-      const audioPromise = (demo || subtitles || !speech ? Promise.resolve(demo ? skipAudio : subtitles || skipAudio) : Promise.race([
+      const audioPromise = (demo || subtitles || !speech || !capabilities.asr ? Promise.resolve(demo ? skipAudio : subtitles || skipAudio) : Promise.race([
         analyzeAudioOrDegrade(file,(value,label)=>{if(voiceActive && lastFile.current===file)updateLocal('audio',value,label)},speechLanguage),
         new Promise<AudioAnalysis>(resolve=>setSkipVoice(()=>()=>resolve(skipAudio)))
       ])).then(async value => {
@@ -653,7 +643,10 @@ export default function Home() {
     if (resumeNeeded && lastSignature.current && lastSignature.current!==[file.name,file.size,file.lastModified].join(':')) {
       toast.error('文件与上次任务不符，请选择同一视频或新建故事');return
     }
-    if (!resumeNeeded) {setSubtitles(undefined);setHint('');setAiStory(false)}
+    if (!resumeNeeded) {
+      setSubtitles(undefined);setHint('');setAiStory(false)
+      if (!capabilities.redraw && creationMode==='redraw') setCreationMode('faithful')
+    }
     setPending(file)
   }
   const loadDemo = async () => {
@@ -920,7 +913,7 @@ export default function Home() {
 
     {step === 2 && detailsOpen && <div className="editor-scrim" onClick={event => event.target === event.currentTarget && setDetailsOpen(false)}><section className="panel-editor compact-sheet" role="dialog" aria-modal="true" aria-label="故事信息"><header><div><span>STORY NOTES</span><h2>标题与理解依据</h2></div><button onClick={() => setDetailsOpen(false)} aria-label="关闭故事信息"><X size={20} /></button></header><div className="script-summary"><label htmlFor="manga-title">漫画标题</label><input id="manga-title" value={title} maxLength={24} onChange={e => setTitle(e.target.value)} onBlur={()=>{if(!title.trim())setTitle('我的漫画')}} />{centralIdea && <div className="central-idea"><span>全片主干</span><p>{centralIdea}</p>{storyBeats.length > 0 && <ol>{storyBeats.map(beat => <li key={beat.id}><b>{beat.narrativePurpose}</b>{beat.summary}</li>)}</ol>}</div>}<label htmlFor="manga-hint">故事梗概</label><textarea id="manga-hint" value={hint} maxLength={500} onChange={e => setHint(e.target.value)} /><p className="dialogue-source">{fileName} · {duration.toFixed(1)} 秒 · 本段最多 {pageBudget(duration)} 页。{analysisModel ? `${analysisModel} 已联合理解画面与语言。` : ''}<br />解说用于叙事，人物直接说话才进入对白气泡。</p>{audioAnalysis.transcript && <details className="transcript-review"><summary>核对本机语音转写（{audioAnalysis.transcript.length} 字）</summary><p>{audioAnalysis.transcript}</p></details>}</div>{cost && <div className="usage-receipt"><div><span>本次画面理解</span><b>{cost.credits} 积分 <small>约 ¥{cost.rmb.toFixed(4)}</small></b></div><dl><div><dt>输入 Token</dt><dd>{cost.inputTokens.toLocaleString()}</dd></div><div><dt>输出 Token</dt><dd>{cost.outputTokens.toLocaleString()}</dd></div></dl><p>K3.1 Pro 标准版估算：输入 ¥13 / MTok，输出 ¥68 / MTok。仅计入本次理解，重绘按格单独计量。</p></div>}</section></div>}
 
-    {themeOpen && <div className="editor-scrim style-scrim" onClick={event => event.target === event.currentTarget && setThemeOpen(false)}><section className="panel-editor theme-sheet" role="dialog" aria-modal="true" aria-label="页面主题"><header><div><span>PAGE APPEARANCE</span><h2>页面主题</h2></div><button onClick={() => setThemeOpen(false)} aria-label="关闭页面主题"><X size={20} /></button></header><p className="theme-note">只改变页面颜色与光感，不影响漫画画风、任务和积分。</p><div className="theme-compact" role="radiogroup" aria-label="选择界面主题"><button type="button" role="radio" aria-checked={uiTheme === 'classic'} className={uiTheme === 'classic' ? 'selected' : ''} onClick={() => setUiTheme('classic')}><i className="theme-swatch theme-swatch--classic" aria-hidden="true" />静帧纸感{uiTheme === 'classic' && <Check size={15} />}</button><button type="button" role="radio" aria-checked={uiTheme === 'blossom'} className={uiTheme === 'blossom' ? 'selected' : ''} onClick={() => setUiTheme('blossom')}><i className="theme-swatch theme-swatch--blossom" aria-hidden="true" />花信柔光{uiTheme === 'blossom' && <Check size={15} />}</button></div></section></div>}
+    {themeOpen && <PersonalSkin close={()=>setThemeOpen(false)}/>}
 
     {styleOpen && <div className="editor-scrim style-scrim" onClick={event => event.target === event.currentTarget && setStyleOpen(false)}>
       <section className="panel-editor style-sheet" role="dialog" aria-modal="true" aria-label="选择画面处理方式与风格">
@@ -957,10 +950,10 @@ export default function Home() {
       <label>漫画画风<StyleSelect mode={creationMode} style={style} aiStyle={aiStyle} change={commitStyleChoice}/></label>
       {creationMode==='faithful' && capabilities.ai && <label><input type="checkbox" checked={aiStory} onChange={e=>setAiStory(e.target.checked)}/> 用 AI 理解故事并编排分镜（按量计费）</label>}
       {paid && <label>剧情提示<input maxLength={500} value={hint} type="text" onChange={e=>setHint(e.target.value)} placeholder="可选，帮助确认人物关系和场景"/></label>}
-      {!subtitles && <label>视频语音<select value={speech?speechLanguage:'off'} onChange={e=>{const val=e.target.value;setSpeech(val!=='off');if(val==='zh'||val==='en')setSpeechLanguage(val)}}><option value="zh">普通话 · 本机识别</option><option value="en">英语 · 本机识别</option><option value="off">跳过语音识别</option></select></label>}
+      {!subtitles && capabilities.asr && <label>视频语音<select value={speech?speechLanguage:'off'} onChange={e=>{const val=e.target.value;setSpeech(val!=='off');if(val==='zh'||val==='en')setSpeechLanguage(val)}}><option value="zh">普通话 · 本机识别</option><option value="en">英语 · 本机识别</option><option value="off">跳过语音识别</option></select></label>}
       {subtitles ? <button className="sm-link" onClick={()=>setSubtitles(undefined)}>已导入 {subtitles.segments.length} 条字幕 · 移除</button> :
       <label className="sm-file">导入字幕（可选）<input type="file" accept=".srt,.vtt" onChange={e=>{importText(e.target.files?.[0]);e.target.value=''}}/></label>}
-      <p>支持 UTF-8 的 SRT / VTT。导入后优先按字幕分镜，未导入时首次语音识别需下载模型。</p>
+      <p>{subtitles ? '将按字幕时间匹配画面与台词。' : capabilities.asr ? '支持 UTF-8 的 SRT / VTT。首次使用语音识别需下载模型。' : '本站暂未启用语音识别。可导入 UTF-8 的 SRT / VTT 字幕，或生成后手动添加对白。'}</p>
       {blocked ? <div className="sm-notice">当前站点尚未接入此 AI 服务。<button onClick={()=>{commitStyleChoice('faithful',style,aiStyle);setAiStory(false)}}>切换免费本地漫画</button></div> :
         <div className="sm-notice">{paid ? '故事理解预冻结 100 积分，按实际 Token 结算。'+(creationMode==='redraw'?'重绘每成功一格另收 '+rate+' 积分。':'')+'当前余额 '+wallet+'。' : '免费生成 · 不扣积分'}</div>}
       <p>{isAuthenticated?'保存分镜原图、漫画图与文字到个人作品。':'游客作品仅保存在本机。'}{paid?'候选帧和转写文字会发送至模型。':''}原视频和音轨不上传。</p>
@@ -973,6 +966,7 @@ export default function Home() {
     {publishOpen && <div className="sm-shade"><section className="sm-dialog" role="dialog" aria-label="分享作品">
       <button className="sm-close" aria-label="关闭" disabled={sharing} onClick={()=>setPublishOpen(false)}><X/></button>
       <h2>分享作品</h2>
+      {capabilities.privatePreview && <div className="sm-notice">私人体验站 · 分享链接、HTML 和二维码仅供有权访问本站的人测试。</div>}
       {shareUrl ? <>
         <p>打开网页就能阅读、点赞和注册创作。可在「我的作品」中撤销分享。</p>
         <input type="text" readOnly value={shareUrl} aria-label="分享链接" onFocus={e=>e.target.select()}/>
@@ -983,14 +977,14 @@ export default function Home() {
         <button className="sm-link" onClick={doExport} disabled={exporting}>下载含作品二维码的 JPG</button>
         <button className="sm-link" onClick={()=>setShareUrl('')}>创建另一条分享链接</button>
       </> : <>
-        <p>任何拿到链接的人都可以阅读《{title}》，请确认你拥有画面与文字的分享权限。撤销后无法收回已下载的副本。</p>
+        <p>可访问本站的人拿到链接后就能阅读《{title}》，请确认你拥有画面与文字的分享权限。撤销后无法收回已下载的副本。</p>
         {liveCount ? <label><input type="checkbox" checked={liveShare} onChange={e=>setLiveShare(e.target.checked)}/> 公开 Live 原片画面（前 {Math.min(liveCount,4)} 个动态格，各约 1.5 秒静音帧）</label> : <p>当前分享静态漫画。关联原片、开启动态格后可选 Live。</p>}
         <button className="sun-btn" onClick={share} disabled={sharing}>{sharing?'正在制作分享页…':'保存并生成分享链接'}</button>
       </>}
     </section></div>}
     {help && <div className="sm-shade" onClick={()=>setHelp(false)}><section className="sm-dialog" role="dialog" aria-label="使用帮助" onClick={e=>e.stopPropagation()}>
       <button className="sm-close" aria-label="关闭" onClick={()=>setHelp(false)}><X/></button><h2>三步画出你的故事</h2>
-      <h3>01 选一段视频</h3><p>上传 3 分钟内的短视频，推荐 H.264 MP4，可附带 SRT / VTT 字幕。首次使用语音识别需下载模型，支持手动跳过。</p>
+      <h3>01 选一段视频</h3><p>上传 3 分钟内的短视频，推荐 H.264 MP4，可附带 SRT / VTT 字幕。{capabilities.asr ? '首次使用语音识别需下载模型，支持手动跳过。' : '本站暂未启用语音识别，可在生成后补充对白。'}</p>
       <h3>02 挑画风，改对白</h3><p>本地漫画可免费生成。云端 AI 需站点接入，理解按 Token 结算，重绘按成功格计费。阅读页点「编辑漫画」，选画面可增删对白、调整气泡和开启 Live。</p>
       <h3>03 把漫画发给朋友</h3><p>导出 JPG 或登录后生成网页链接。先分享再导出，二维码可直接打开你的漫画。撤销链接请前往「我的作品」。</p>
       <h3>素材隐私</h3><p>请使用获得授权的素材。浏览器保留创作草稿。登录后分镜图片、文案会保存在账号中，使用 AI 时提交候选画面和转写文字。原片与音轨留在本机，Live 帧仅在确认分享后公开。</p>

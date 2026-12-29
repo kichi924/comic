@@ -1,12 +1,17 @@
-# 生漫 v78 · 视频转漫画网站
+# 生漫 v79 · 视频转漫画网站
 
 从一段日常短视频生成能读、能改、能回放的分镜漫画。访客可先试《雨夜来信》，也可以选择本地画风并导入字幕。登录后可以保存、发布、管理分享、兑换 Plus。当前交付适合受控内测。真实 AI 服务、内容治理、域名、真机验收与现金支付边界见 [发布验收](docs/发布验收.md)。
 
-- [本版产品与评审](docs/产品与评审.md) · [视频理解](docs/视频理解.md) · [会员与后台验收](docs/会员QA.md)
-- [桌面首页](docs/previews/desktop.png) · [手机首页](docs/previews/mobile.png) · [在线阅读](docs/previews/reader.png) · [积分兑换](docs/previews/plus.png) · [支付管理](docs/previews/admin.png) · [示例 JPG](docs/previews/comic.jpg)
+- [v79 网站换肤和个人云端预览](docs/网站皮肤与云端体验.md) · [晴日手记桌面](docs/previews/v79/journal-1440.png) · [手机](docs/previews/v79/journal-390.png) · [樱花粉](docs/previews/v79/blossom-390.png) · [管理后台](docs/previews/v79/admin.png)
+- [v78 产品与评审](docs/产品与评审.md) · [视频理解](docs/视频理解.md) · [会员与后台验收](docs/会员QA.md)
+- v78 历史截图 · [桌面首页](docs/previews/desktop.png) · [手机首页](docs/previews/mobile.png) · [在线阅读](docs/previews/reader.png) · [积分兑换](docs/previews/plus.png) · [支付管理](docs/previews/admin.png) · [示例 JPG](docs/previews/comic.jpg)
 - 示例 JPG 来自自动化测试，作品已按撤销流程下线，二维码指向测试机。正式分享请从自己的 HTTPS 站点生成。
 
-## 最快体验
+## 在 Codex Cloud 体验
+
+请先看 [v79 体验指南](docs/网站皮肤与云端体验.md)。个人预览使用独立数据库、媒体卷和端口 3001。默认「晴日手记」，管理员可通过「会员中心 → 管理后台 → 网站外观」更换。以下命令均在云环境中运行。
+
+## 使用 v78 预构建运行包
 
 **预构建运行包**包含 dist、迁移工具、网站服务与本地演示配置。解压后在包含此文件的目录运行。需要支持 Compose v2 的 Docker、POSIX shell 与 OpenSSL，Windows 用户可在 WSL 中操作。
 
@@ -62,6 +67,8 @@ openssl rand -hex 32
 | KIMI_AGENTGW_BASE_URL、KIMI_AGENTGW_API_KEY | 与代码所用多模态及 generate_image 工具协议兼容的服务端网关。未配置时保留免费本地路径 |
 | KIMI_STORAGE_RESOURCE_ID | 远端存储资源标识。使用网关存储和重绘时需配置并清空 COMIC_MEDIA_DIR。两种存储切换前需迁移媒体文件 |
 | SIGNUP_CREDITS | 正常默认 0，允许整数 0 至 100000。生产赠分前须配套限流和防滥用 |
+| ASR_ENABLED | 设为 false 时停用语音识别与权重下载，仍可导入 SRT / VTT |
+| PRIVATE_PREVIEW | 设为 true 时在分享界面提示私人体验范围，访问控制由云平台负责 |
 | ASR_MODEL_HOST | 本机语音模型的服务端下载源，默认 hf-mirror.com。需可访问 onnx-community/whisper-base/resolve/main/ 下的模型文件 |
 | VITE_ASR_MODEL_HOST、VITE_LOCAL_AI_ASSETS | 源码构建前的模型地址或本地权重开关。启用本地权重时放到 public/models/onnx-community/whisper-base/，自行提供 q8 所需完整文件并重新构建 |
 | PORT | 服务端监听端口，默认 3000 |
@@ -90,9 +97,13 @@ UPDATE users SET role='admin' WHERE id=123 AND unionId='local:studio_ops' AND ro
 docker compose --env-file .env.compose exec db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"'
 ```
 
+### 从 v78 升级
+
+备份原数据库、私有媒体和密钥，构建后用原迁移流程应用 0008_site_appearance。首次未配置站点皮肤时默认「晴日手记」。新开独立预览时请保持独立的项目名和卷。
+
 ### 从 v77 升级
 
 - 先备份数据库和文件存储，保留原版本与密钥。在隔离副本核对已执行迁移及实际表结构，特别是手工建表、旧匿名 owner、旧测试积分与已发布的历史分享。仅凭客户端 Cookie 不再认领历史空间，未绑定的旧内容需要人工核验归属。
 - 以 db/migrations/meta/_journal.json 的顺序为准。补齐新库所需基础结构。0006_members 引入会员、审计、会话版本及扣费归属，0007_share_likes 加入唯一点赞与撤销级联。旧库中缺失或重复的表、列和索引须先在副本核对。避免按文件名字典序执行全部 SQL 或强制推表。
 - 验证余额、会员、登录、旧作品读取、旧版已生成格、分享撤销及旧任务恢复，再分批切换流量。出现错账或归属异常时停写并回切到一致的数据库和媒体备份。新旧站不要共用写入路径。
-- 原始 README-v77.md、PRD-生漫-v77.md、verifier/v1、verifier/v2 和 miniprogram 为历史基线。本版入口、验收结论与收费以 v78 新文档为准。小程序与 App 未在本轮发布。
+- 原始 README-v77.md、PRD-生漫-v77.md、verifier/v1、verifier/v2 和 miniprogram 为历史基线。收费和业务流程延续 v78，v79 的外观、体验限制和测试见体验指南。小程序与 App 未在本轮发布。

@@ -1,3 +1,4 @@
+import { websiteSkin } from "./site-appearance";
 import { authenticateRequest } from "./local-auth";
 import { z } from "zod";
 import { Hono } from "hono";
@@ -104,10 +105,24 @@ app.use("/api/trpc/*", async (c) => {
   });
 });
 app.route("/api/jobs", jobsRoutes);
-app.get("/api/capabilities", c => c.json({ ai: Boolean(process.env.KIMI_AGENTGW_API_KEY && process.env.KIMI_AGENTGW_BASE_URL), redraw: Boolean(process.env.KIMI_AGENTGW_API_KEY && process.env.KIMI_AGENTGW_BASE_URL && process.env.KIMI_STORAGE_RESOURCE_ID && !process.env.COMIC_MEDIA_DIR) }));
+app.get("/api/site-skin", async c => {
+  c.header("Cache-Control", "no-store");
+  return c.json(await websiteSkin());
+});
+app.get("/api/capabilities", c => {
+  const ai = Boolean(process.env.KIMI_AGENTGW_API_KEY && process.env.KIMI_AGENTGW_BASE_URL);
+  c.header("Cache-Control", "no-store");
+  return c.json({
+    ai,
+    redraw: Boolean(ai && process.env.KIMI_STORAGE_RESOURCE_ID && !process.env.COMIC_MEDIA_DIR),
+    asr: process.env.ASR_ENABLED !== "false",
+    privatePreview: process.env.PRIVATE_PREVIEW === "true",
+  });
+});
 // Whisper 模型不随站点打包。同源转发只读取固定的公开模型仓库，避免镜像站
 // 重定向时偶发缺少 CORS 响应头；视频、音轨和识别文字都不会经过这个接口。
 app.get("/api/local-ai/models/*", async c => {
+  if (process.env.ASR_ENABLED === "false") return c.json({ error: "当前站点暂未启用语音识别" }, 503);
   const path = c.req.path.slice("/api/local-ai/models/".length);
   if (!path.startsWith("onnx-community/whisper-base/resolve/main/") || path.includes("..") || !/^[\w./-]+$/.test(path)) {
     return c.json({ error: "不支持的本地语音模型资源" }, 400);

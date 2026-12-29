@@ -1,3 +1,4 @@
+import { appearanceProcedures } from './site-appearance'
 import { TRPCError } from '@trpc/server'
 import { and, count, desc, eq, gt, like, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -111,6 +112,7 @@ const edit = z.object({
 }).strict().refine(x => x.action === 'adjust' ? !!x.amount : x.amount === undefined)
 
 export const adminRouter = createRouter({
+  ...appearanceProcedures,
   summary: adminQuery.query(async () => {
     const db = getDb()
     const [[all], [plus], [works], [shares], [failed]] = await Promise.all([

@@ -1,0 +1,13 @@
+# Only for an owner-only Cloud environment. Requires Compose 2.24.4 or newer.
+name: shengman79-private
+services:
+  db:
+    restart: unless-stopped
+  web:
+    restart: unless-stopped
+    ports: !override
+      - "0.0.0.0:3001:3000"
+    environment:
+      APP_ID: shengman-cloud-preview
+      PRIVATE_PREVIEW: "true"
+      ASR_ENABLED: "false"

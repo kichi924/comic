@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { users, comicShares, shareLikes } from '@db/schema'
 import { PLUS, memberRate, nextExpiry } from '@contracts/membership'
@@ -12,6 +12,11 @@ import { env } from './lib/env'
 const anonymous = () => appRouter.createCaller({ req: new Request('http://localhost:3000'), resHeaders: new Headers() })
 
 describe('会员边界', () => {
+  it('禁止游客切换皮肤', async () => {
+    await expect(anonymous().admin.siteSkin()).rejects.toMatchObject({code:'UNAUTHORIZED'})
+    await expect(anonymous().admin.saveSiteSkin({skin:'classic'})).rejects.toMatchObject({code:'UNAUTHORIZED'})
+  })
+
   it('续费叠加有效天数，过期自动恢复普通价', () => {
     const day = 86400000
     const now = Date.now()
@@ -45,6 +50,22 @@ describe.runIf(process.env.RUN_MEMBER_DB === '1')('会员交易与权限 · MySQ
     const api = appRouter.createCaller({ req, resHeaders: new Headers(), user })
     return { username, password, account, cookie, headers, user, api }
   }
+
+  it('私人预览关闭转写时不再下载模型', async () => {
+    expect(new URL(env.databaseUrl).pathname).toMatch(/_qa$/)
+    const { default: app } = await import('./boot')
+    try {
+      vi.stubEnv('PRIVATE_PREVIEW', 'true')
+      vi.stubEnv('ASR_ENABLED', 'false')
+      const result = await app.request('/api/capabilities')
+      expect(result.headers.get('cache-control')).toBe('no-store')
+      expect(await result.json()).toMatchObject({ asr:false, privatePreview:true })
+      const model = await app.request('/api/local-ai/models/onnx-community/whisper-base/resolve/main/config.json')
+      expect(model.status).toBe(503)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  }, 25_000)
 
   it('验证注册归因、钱包并发、账务边界、后台权限和支付占位', async ({ onTestFinished }) => {
     expect(new URL(env.databaseUrl).pathname).toMatch(/_qa$/)
@@ -114,5 +135,20 @@ describe.runIf(process.env.RUN_MEMBER_DB === '1')('会员交易与权限 · MySQ
     await admin.edit({ action: 'restore', targetId: user.id, reason: '恢复测试', requestId: crypto.randomUUID() })
     expect((await admin.members({ page: 0, search: username })).rows[0].suspendedAt).toBeNull()
     expect((await admin.audit({ page: 0 })).rows.filter(x => x.actorId === staff.user.id)).toHaveLength(5)
+    const before = await admin.siteSkin()
+    await expect(api.admin.saveSiteSkin({skin:'blossom'})).rejects.toMatchObject({code:'FORBIDDEN'})
+    await expect(admin.saveSiteSkin({skin:'unknown' as 'journal'})).rejects.toMatchObject({code:'BAD_REQUEST'})
+    expect(await admin.siteSkin()).toEqual(before)
+    try {
+      await admin.saveSiteSkin({skin:'blossom'})
+      const publicRead = await app.request('/api/site-skin')
+      expect(publicRead.headers.get('cache-control')).toBe('no-store')
+      expect(await publicRead.json()).toEqual({skin:'blossom'})
+      expect((await admin.audit({ page:0 })).rows).toContainEqual(expect.objectContaining({
+        actorId:staff.user.id, action:'siteSkin', reason:expect.stringContaining('樱花粉'),
+      }))
+    } finally {
+      await admin.saveSiteSkin(before)
+    }
   }, 25_000)
 })

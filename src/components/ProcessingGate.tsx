@@ -1,3 +1,4 @@
+import { useSiteSkin, artwork } from '@/hooks/useSiteSkin'
 import { Check, CheckCircle2, Cloud, LoaderCircle, LockKeyhole, PenTool, Save, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { activeSkills, buildProcessingReport, formatElapsed, savedTime, type JobCheckpoints } from '@/lib/job-progress'
@@ -14,6 +15,7 @@ export function ProcessingGate({localOnly,skipVoice,fileName, progress, label, r
   panels: Array<{ redrawStatus?: string }>
   onBackground?: () => void
 }) {
+  const { active: siteSkin } = useSiteSkin()
   const [now, setNow] = useState(() => Date.now())
   const [lastUpdateAt, setLastUpdateAt] = useState(() => Date.now())
   const visibleProgress = Math.min(99, Math.max(0, progress))
@@ -64,7 +66,7 @@ export function ProcessingGate({localOnly,skipVoice,fileName, progress, label, r
         : '正在保存作品；已提交的保存请求由服务器继续，稍后可从作品查看。'
 
   if(localOnly) return <main className="sm-making" aria-busy="true" aria-label="正在生成漫画">
-    <div><img src="/cover.webp" alt=""/><section>
+    <div><img src={artwork[siteSkin]} alt=""/><section>
       <h1>{visibleProgress<72?'捕捉精彩瞬间':'正在合成漫画'}</h1>
       <p>{fileName}</p>
       <progress max="100" value={visibleProgress} />

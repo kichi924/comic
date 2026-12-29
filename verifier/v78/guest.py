@@ -16,7 +16,9 @@ with sync_playwright() as pw:
     try:
         p.goto(site)
         p.wait_for_selector('.sm-hero')
-        assert p.request.get(site+'/api/capabilities').json()['redraw']==False
+        caps = p.request.get(site+'/api/capabilities').json()
+        assert caps['redraw']==False
+        expect(p.get_by_role('button',name='AI 预览',exact=True)).to_be_visible()
         for path in ['/api/jobs','/api/wallet','/api/jobs/published/mine']:
             assert p.request.get(site+path).status==401
         for path in ['/api/wallet/test-credit','/api/projects','/api/understand-video','/api/redraw-panel','/api/miniprogram/story']:
@@ -34,6 +36,13 @@ with sync_playwright() as pw:
         p.locator('.aux-file-input').set_input_files({'name':'a.txt','mimeType':'text/plain','buffer':b'abc'})
         p.locator('.upload-error').wait_for()
         p.locator('.aux-file-input').set_input_files('public/demo/rain-letter.mp4')
+        expect(p.get_by_role('button',name='免费生成漫画')).to_be_enabled()
+        if not caps['asr']:
+            expect(p.get_by_label('视频语音')).to_have_count(0)
+            expect(p.get_by_role('dialog')).to_contain_text('本站暂未启用语音识别')
+        else:
+            expect(p.get_by_label('视频语音')).to_be_visible()
+        p.get_by_label('选择生成画风').select_option('ghibli')
         expect(p.get_by_role('button',name='确认计费并生成')).to_be_disabled()
         click('切换免费本地漫画')
         p.locator('.sm-file input').set_input_files({'name':'cues.vtt','mimeType':'text/vtt','buffer':'WEBVTT\n\n00:00:00.000 --> 00:00:02.300\n小雨：我到了！\n'.encode()})

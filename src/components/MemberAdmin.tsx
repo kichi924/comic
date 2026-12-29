@@ -1,3 +1,4 @@
+import { AdminSkins } from './Appearance'
 import { useState, type FormEvent } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { stamp } from '@/lib/timestamp'
@@ -12,8 +13,8 @@ type Page = { page: number, setPage: (n: number) => void }
 type Data<T> = { data?: T, isError: boolean, refetch: () => unknown }
 
 const actions = { adjust: '调整积分', suspend: '暂停账号', restore: '恢复账号', grantPlus: '赠送 Plus' }
-const auditLabels: Record<string, string> = { ...actions, removeShare: '下架分享', paymentDraft: '支付配置' }
-const sections = { members: '用户', shares: '分享', payments: '支付', audit: '操作记录' }
+const auditLabels: Record<string, string> = { ...actions, removeShare: '下架分享', paymentDraft: '支付配置', siteSkin:'网站外观' }
+const sections = { members: '用户', shares: '分享', payments: '支付', skins:'网站外观', audit: '操作记录' }
 
 function Pager({ page, setPage, more }: Page & { more?: boolean }) {
   return page || more ? <div className="mc-row">
@@ -180,7 +181,7 @@ export function MemberAdmin() {
     <div className="mc-card">
       <nav>{(Object.keys(sections) as (keyof typeof sections)[]).map(key =>
         <button key={key} aria-pressed={key === section} onClick={() => setSection(key)}>{sections[key]}</button>)}</nav>
-      {section === 'members' ? <Members/> : section === 'shares' ? <Shares/> : section === 'payments' ? <Payments/> : <Audit/>}
+      {section === 'members' ? <Members/> : section === 'shares' ? <Shares/> : section === 'payments' ? <Payments/> : section === 'skins' ? <AdminSkins/> : <Audit/>}
     </div>
   </>
 }

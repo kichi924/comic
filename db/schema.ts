@@ -1,3 +1,4 @@
+import { DEFAULT_SITE_SKIN, SITE_SKINS } from "../contracts/site-skins";
 import {
   mysqlTable,
   serial,
@@ -164,3 +165,10 @@ export const shareLikes = mysqlTable("comic_share_likes", {
   ownerKey: varchar("owner_key", { length: 100 }).notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, table => [uniqueIndex("one_like_per_reader").on(table.token, table.ownerKey)]);
+
+// Singleton for the public website. Only a known skin ID may be published.
+export const siteAppearance = mysqlTable("comic_site_appearance", {
+  scope: mysqlEnum("scope", ["website"]).primaryKey(),
+  skin: mysqlEnum("skin", SITE_SKINS).notNull().default(DEFAULT_SITE_SKIN),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+});

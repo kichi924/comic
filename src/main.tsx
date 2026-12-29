@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { boot } from './lib/boot'
 import './index.css'
 import "./studio.css"
+import "./appearance.css"
 
 async function start() {
   try {
