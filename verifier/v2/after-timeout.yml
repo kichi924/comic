@@ -1,0 +1,71 @@
+- generic [ref=f5e2]:
+  - generic [ref=f5e3]:
+    - banner [ref=f5e4]:
+      - button "返回上一步" [ref=f5e5] [cursor=pointer]
+      - generic [ref=f5e8]:
+        - generic [ref=f5e9]: 阅读长漫
+        - generic [ref=f5e10]: 生漫 · 漫画笔
+      - button "切换页面主题" [ref=f5e11] [cursor=pointer]
+    - generic [ref=f5e15]:
+      - generic "创作进度" [ref=f5e16]:
+        - button "上传视频" [ref=f5e17] [cursor=pointer]
+        - button "智能解析" [disabled] [ref=f5e22]
+        - button "确认分镜" [ref=f5e27] [cursor=pointer]
+        - button "4 阅读长漫" [ref=f5e32] [cursor=pointer]:
+          - generic [ref=f5e33]: "4"
+          - generic [ref=f5e34]: 阅读长漫
+      - complementary "账号与测试积分钱包" [ref=f5e35]:
+        - button "作品" [ref=f5e36] [cursor=pointer]
+        - button "登录 / 分享" [ref=f5e42] [cursor=pointer]
+        - generic [ref=f5e43]:
+          - generic [ref=f5e49]: "100000"
+          - generic [ref=f5e50]: 积分
+        - button "补充两万测试积分" [ref=f5e51] [cursor=pointer]: 2 万
+    - main [ref=f5e53]:
+      - generic [ref=f5e54]:
+        - generic [ref=f5e55]:
+          - generic [ref=f5e56]:
+            - generic [ref=f5e57]: ONE STORY · ONE LONG PAGE
+            - heading "向上翻页， 故事继续。" [level=1] [ref=f5e58]: 向上翻页，故事继续。
+          - paragraph [ref=f5e59]: 1 页 · 3 格纵向长漫
+        - generic [ref=f5e62]:
+          - region "漫画封面：no-audio" [ref=f5e63]:
+            - img "第 1 格漫画" [ref=f5e64]
+            - generic: 等待 AI 漫画
+            - generic [ref=f5e65]:
+              - generic [ref=f5e66]: 标题封面
+              - generic [ref=f5e67]: COVER · 00
+            - generic [ref=f5e68]:
+              - generic [ref=f5e69]: SHENGMAN · ORIGINAL COMIC
+              - heading "no-audio" [level=1] [ref=f5e70]
+              - paragraph [ref=f5e71]: 生活入镜，故事成漫
+              - generic [ref=f5e72]: 向下阅读正文 · 第 1 页在封面之后
+          - region "漫画第 1 页" [ref=f5e73]:
+            - generic [ref=f5e74]:
+              - generic [ref=f5e75]: PAGE
+              - generic [ref=f5e76]: "01"
+            - generic [ref=f5e77]:
+              - article [ref=f5e78]:
+                - img "第 1 格漫画" [ref=f5e79]
+                - generic: 等待 AI 漫画
+              - article [ref=f5e80]:
+                - img "第 2 格漫画" [ref=f5e81]
+                - generic: 等待 AI 漫画
+              - article [ref=f5e82]:
+                - img "第 3 格漫画" [ref=f5e83]
+                - generic: 等待 AI 漫画
+          - generic [ref=f5e84]:
+            - generic [ref=f5e85]: 完
+            - generic [ref=f5e86]: 下一话，由你的下一段视频开始
+        - status [ref=f5e87]: 已恢复本机可读稿；云端保存状态请另行核对
+        - paragraph [ref=f5e88]: 画面依据原视频事实完整重绘为非写实二维漫画；保留人物身份、动作、构图与环境，不使用写实摄影质感。 对白、旁白和拟声词为独立漫画叙事层。
+        - button "分享并邀请创作" [ref=f5e90] [cursor=pointer]
+        - generic [ref=f5e91]:
+          - button "导出完整长图" [ref=f5e92] [cursor=pointer]
+          - button "保存项目" [ref=f5e95] [cursor=pointer]
+          - button "换漫画风格" [ref=f5e100] [cursor=pointer]
+          - button "新故事" [ref=f5e104] [cursor=pointer]
+    - button "重新选择视频文件"
+  - region "Notifications alt+T"
+  - button "复制本次会话诊断" [ref=f5e110] [cursor=pointer]:
+    - generic [ref=f5e114]: 本次诊断

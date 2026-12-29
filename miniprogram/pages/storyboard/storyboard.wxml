@@ -1,0 +1,19 @@
+<view class="page {{uiTheme}}">
+  <view class="topbar"><view class="brand"><view class="brand-mark">生</view><view><text class="brand-name">确认分镜</text><text class="slogan">生漫 · 漫画笔</text></view></view><button class="style-trigger" bindtap="openTheme">主题</button></view>
+  <text class="eyebrow">03 · FINAL COMIC · LIVE EDIT</text><text class="hero-title small">先确认故事，再开始阅读。</text>
+  <text class="meta">{{fileName}} · 最多 {{maxPages}} 页 / {{maxPanels}} 格 · 当前 {{panels.length}} 格</text>
+  <view class="form"><button class="secondary" bindtap="openStyle">更换漫画画风</button><text class="label">漫画标题</text><input class="title-input" value="{{title}}" maxlength="24" data-key="title" bindinput="editMeta"/><text class="label">故事梗概</text><textarea value="{{hint}}" maxlength="500" data-key="hint" bindinput="editMeta"/><picker mode="selector" range="{{tones}}" value="{{toneIndex}}" bindchange="changeTone"><view class="picker-row">叙事语气：<text>{{tone}}</text><text>›</text></view></picker><button class="ai" bindtap="ai" disabled="{{busy}}">{{busy ? 'AI 正在润色…' : 'AI 润色剧情与拟声词'}}</button><view wx:if="{{error}}" class="error">{{error}}</view></view>
+  <view class="section-title"><text>逐格确认</text><text>短旁白 · 真对白 · 纯拟声词</text></view>
+  <view class="panel" wx:for="{{panels}}" wx:key="id">
+    <image src="{{item.styledImage || item.image}}" mode="aspectFill" class="style-{{style}}"/>
+    <view class="panel-head"><text>第 {{index + 1}} 格</text><text>画面与文字可分别调整</text></view>
+    <text class="label">旁白（可留空）</text><textarea auto-height="true" maxlength="20" value="{{item.caption}}" data-index="{{index}}" data-key="caption" bindinput="editPanel"/>
+    <text class="label">对白（仅填真实字幕）</text><input maxlength="32" placeholder="无对白可留空" value="{{item.dialogue}}" data-index="{{index}}" data-key="dialogue" bindinput="editPanel"/>
+    <text class="label">拟声词</text><input maxlength="8" placeholder="如：轰隆、咔哒" value="{{item.sfx}}" data-index="{{index}}" data-key="sfx" bindinput="editPanel"/>
+    <view class="motion-row"><text>让这一格动起来</text><switch checked="{{item.motionEnabled}}" data-index="{{index}}" bindchange="toggleMotion" color="#ff5a5f"/></view>
+    <picker wx:if="{{item.motionEnabled}}" mode="selector" range="{{effects}}" value="{{item.effectIndex}}" data-index="{{index}}" bindchange="changeEffect"><view class="picker-row">动态效果：<text>{{effects[item.effectIndex]}}</text><text>›</text></view></picker>
+  </view>
+  <view class="actions"><button class="secondary" bindtap="restart">重新导入</button><button class="primary" bindtap="read">完成，阅读长漫 →</button></view>
+  <view wx:if="{{styleOpen}}" class="sheet-scrim" bindtap="closeStyle"><view class="style-sheet" catchtap="noop"><view class="sheet-head"><text>墨线与纸张</text><button bindtap="closeStyle">完成</button></view><text class="sheet-note">仅进行本地视觉处理，保留原图人物与构图。</text><view class="style-options"><button wx:for="{{styles}}" wx:key="id" class="{{style === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="changeStyle">{{item.name}}</button></view></view></view>
+  <view wx:if="{{themeOpen}}" class="sheet-scrim" bindtap="closeTheme"><view class="style-sheet" catchtap="noop"><view class="sheet-head"><text>页面主题</text><button bindtap="closeTheme">完成</button></view><text class="sheet-note">主题与漫画画风互不影响。</text><view class="style-options"><button class="{{uiTheme === 'classic' ? 'active' : ''}}" data-id="classic" bindtap="changeTheme">静帧纸感</button><button class="{{uiTheme === 'blossom' ? 'active' : ''}}" data-id="blossom" bindtap="changeTheme">花信柔光</button></view></view></view>
+</view>

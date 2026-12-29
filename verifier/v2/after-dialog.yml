@@ -1,0 +1,19 @@
+- status [ref=f3e2]:
+  - generic [ref=f3e3]:
+    - generic [ref=f3e4]: 生
+    - heading "正在打开生漫" [level=1] [ref=f3e5]
+    - paragraph [ref=f3e6]: 页面已到达，正在准备应用。
+    - list [ref=f3e9]:
+      - listitem [ref=f3e10]:
+        - generic [ref=f3e11]: 01 页面连接
+        - generic [ref=f3e12]: 已到达
+      - listitem [ref=f3e13]:
+        - generic [ref=f3e14]: 02 基础脚本
+        - generic [ref=f3e15]: 等待
+      - listitem [ref=f3e16]:
+        - generic [ref=f3e17]: 03 应用模块
+        - generic [ref=f3e18]: 等待
+      - listitem [ref=f3e19]:
+        - generic [ref=f3e20]: 04 首屏渲染
+        - generic [ref=f3e21]: 等待
+    - paragraph [ref=f3e22]: 若长时间停留，请记下当前步骤；这能区分网络、脚本和渲染问题。

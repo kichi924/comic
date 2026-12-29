@@ -1,0 +1,37 @@
+# Local demonstration only. Creates its own database and volumes. No payment or AI keys.
+name: shengman78
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: shengman
+      MARIADB_USER: shengman
+      MARIADB_PASSWORD: ${LOCAL_DB_PASSWORD:?请先生成本地配置}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    command: ["--max-allowed-packet=64M", "--character-set-server=utf8mb4"]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - db:/var/lib/mysql
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:${LOCAL_WEB_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ID: shengman-local
+      APP_SECRET: ${LOCAL_APP_SECRET:?请先生成本地配置}
+      DATABASE_URL: mysql://shengman:${LOCAL_DB_PASSWORD}@db:3306/shengman
+      SIGNUP_CREDITS: 2000
+      COMIC_MEDIA_DIR: /data/media
+    volumes:
+      - media:/data/media
+    command: ["sh","-ec","node dist/migrate.js && exec node dist/boot.js"]
+volumes:
+  db:
+  media:

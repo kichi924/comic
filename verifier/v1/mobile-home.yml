@@ -1,0 +1,81 @@
+- generic [ref=e23]:
+  - generic [ref=e24]:
+    - banner [ref=e25]:
+      - button "返回上一步" [disabled] [ref=e26]:
+        - generic "生漫，生活入镜，故事成漫" [ref=e27]:
+          - img "生漫标志" [ref=e28]
+      - generic [ref=e34]:
+        - generic [ref=e35]: 生漫
+        - generic [ref=e36]: 生活入镜，故事成漫
+      - button "切换页面主题" [ref=e37] [cursor=pointer]
+    - generic [ref=e41]:
+      - generic "创作进度" [ref=e42]:
+        - button "1 上传视频" [ref=e43] [cursor=pointer]:
+          - generic [ref=e44]: "1"
+          - generic [ref=e45]: 上传视频
+        - button "2 智能解析" [disabled] [ref=e46]:
+          - generic [ref=e47]: "2"
+          - generic [ref=e48]: 智能解析
+        - button "3 确认分镜" [disabled] [ref=e49]:
+          - generic [ref=e50]: "3"
+          - generic [ref=e51]: 确认分镜
+        - button "4 阅读长漫" [disabled] [ref=e52]:
+          - generic [ref=e53]: "4"
+          - generic [ref=e54]: 阅读长漫
+      - complementary "账号与测试积分钱包" [ref=e55]:
+        - button "作品" [ref=e56] [cursor=pointer]
+        - button "登录 / 分享" [ref=e62] [cursor=pointer]
+        - generic [ref=e63]:
+          - generic [ref=e69]: "100000"
+          - generic [ref=e70]: 积分
+        - button "补充两万测试积分" [ref=e71] [cursor=pointer]: 2 万
+    - main [ref=e73]:
+      - generic [ref=e74]:
+        - generic [ref=e75]:
+          - generic [ref=e76]: VIDEO TO MANGA
+          - heading "让故事， 自己长成漫画。" [level=1] [ref=e77]: 让故事，自己长成漫画。
+          - paragraph [ref=e78]: 真实画面与声音一起理解，把生活轻轻翻成一页漫画。
+        - tablist "画面处理大类" [ref=e79]:
+          - tab "本地漫画化 线稿 · 色块 · 网点 不调用 AI" [selected] [ref=e80] [cursor=pointer]:
+            - generic [ref=e84]:
+              - generic [ref=e85]: 本地漫画化
+              - generic [ref=e86]: 线稿 · 色块 · 网点
+            - emphasis [ref=e87]: 不调用 AI
+          - tab "AI 整格重绘 重新绘制每格画面 每格 80 积分" [ref=e88] [cursor=pointer]:
+            - generic [ref=e91]:
+              - generic [ref=e92]: AI 整格重绘
+              - generic [ref=e93]: 重新绘制每格画面
+            - emphasis [ref=e94]: 每格 80 积分
+        - region "本地漫画化风格选择" [ref=e95]:
+          - group "当前风格：黑白少年漫。左右滑动选择风格，也可用左右方向键" [ref=e96]:
+            - generic [ref=e97]:
+              - figure [aria-hidden] [ref=e98]
+              - figure [ref=e99]:
+                - img "风格轮播：黑白少年漫"
+              - figure [aria-hidden] [ref=e100]
+            - generic: 本地漫画化 · 预览
+            - generic: 01 / 10
+            - button "打开全部风格" [ref=e101] [cursor=pointer]
+            - generic: 左右滑动即选定
+          - generic [ref=e109]:
+            - generic [ref=e110]: 滑动预览，停下即选定
+            - generic [ref=e111]:
+              - generic [ref=e112]: 本地漫画化
+              - text: 黑白少年漫
+        - generic [ref=e113] [cursor=pointer]:
+          - generic [ref=e118]: 选择一段短视频
+          - generic [ref=e119]: MP4 / MOV / WebM · 最长 3 分钟 · 最大 300MB
+          - emphasis [ref=e120]: 选择视频
+          - button "选择一段短视频 MP4 / MOV / WebM · 最长 3 分钟 · 最大 300MB 选择视频"
+        - paragraph [ref=e121]: 原视频与音轨不上传，仅候选画面和本机转写文字用于 AI 理解
+        - group [ref=e126]:
+          - generic "剧情提示、语音、计费与隐私" [ref=e127] [cursor=pointer]
+          - option "中文普通话"
+          - option "English" [selected]
+        - generic [ref=e128]:
+          - generic [ref=e129]: 先看完整流程？
+          - button "用《雨夜来信》试一次" [ref=e130] [cursor=pointer]
+    - button "重新选择视频文件"
+  - region "Notifications alt+T"
+  - button "复制本次会话诊断" [ref=e133] [cursor=pointer]:
+    - generic [ref=e137]: 本次诊断

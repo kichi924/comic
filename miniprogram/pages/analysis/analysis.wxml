@@ -1,0 +1,11 @@
+<view class="page analysis-page">
+  <view class="topbar"><view class="brand"><view class="brand-mark">生</view><view><text class="brand-name">智能解析</text><text class="slogan">生漫 · 漫画笔</text></view></view></view>
+  <view class="scan"><text>生漫 · 漫画笔</text><view class="scan-line"></view></view>
+  <text class="eyebrow">02 · 智能解析</text>
+  <text class="hero-title">{{failed ? '这一步还没有完成' : '正在把画面变成漫画语言'}}</text>
+  <text class="lead">{{label}}</text>
+  <view wx:if="{{!failed}}" class="progress"><progress percent="{{progress}}" stroke-width="5" activeColor="#ed2c7d" backgroundColor="#f5e6ed" border-radius="8"/><text>{{progress}}%</text></view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <button wx:if="{{failed}}" class="primary" bindtap="back">返回重新选择</button>
+  <text class="privacy">只上传你确认的预处理图片，不上传原视频。图片用于 AI 理解和漫画生成；内置示例完全离线。</text>
+</view>

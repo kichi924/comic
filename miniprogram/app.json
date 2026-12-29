@@ -1,0 +1,17 @@
+{
+  "pages": ["pages/upload/upload", "pages/analysis/analysis", "pages/storyboard/storyboard", "pages/reader/reader"],
+  "window": {
+    "navigationBarBackgroundColor": "#fffafd",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "生漫",
+    "backgroundColor": "#fffafd",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
+  "requiredPrivateInfos": ["chooseMedia"],
+  "permission": {
+    "scope.writePhotosAlbum": { "desc": "用于把你导出的漫画长图保存到相册" }
+  },
+  "sitemapLocation": "sitemap.json"
+}

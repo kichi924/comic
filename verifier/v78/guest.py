@@ -1,0 +1,62 @@
+"""Offline-capability regression for the local demo server, no account or model needed."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+site = os.getenv('SITE','http://127.0.0.1:3000')
+out = Path(os.getenv('QA_DIR','.qa'))
+out.mkdir(parents=True, exist_ok=True)
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+    p = browser.new_page(viewport={'width':390,'height':850},locale='zh-CN')
+    errors = []
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.set_default_timeout(15000)
+    def click(label):
+        p.get_by_role('button',name=label,exact=True).first.click()
+    try:
+        p.goto(site)
+        p.wait_for_selector('.sm-hero')
+        assert p.request.get(site+'/api/capabilities').json()['redraw']==False
+        for path in ['/api/jobs','/api/wallet','/api/jobs/published/mine']:
+            assert p.request.get(site+path).status==401
+        for path in ['/api/wallet/test-credit','/api/projects','/api/understand-video','/api/redraw-panel','/api/miniprogram/story']:
+            assert p.request.post(site+path).status==410
+        click('使用帮助与隐私')
+        p.get_by_text('素材隐私',exact=True).wait_for()
+        click('关闭')
+        click('切换主题')
+        p.get_by_role('radio').last.click()
+        p.reload()
+        click('切换主题')
+        expect(p.get_by_role('radio').last).to_have_attribute('aria-checked','true')
+        click('关闭页面主题')
+        print('Guest access, disabled endpoints, help and theme persistence OK')
+        p.locator('.aux-file-input').set_input_files({'name':'a.txt','mimeType':'text/plain','buffer':b'abc'})
+        p.locator('.upload-error').wait_for()
+        p.locator('.aux-file-input').set_input_files('public/demo/rain-letter.mp4')
+        expect(p.get_by_role('button',name='确认计费并生成')).to_be_disabled()
+        click('切换免费本地漫画')
+        p.locator('.sm-file input').set_input_files({'name':'cues.vtt','mimeType':'text/vtt','buffer':'WEBVTT\n\n00:00:00.000 --> 00:00:02.300\n小雨：我到了！\n'.encode()})
+        p.get_by_text('已导入 1 条字幕',exact=False).wait_for()
+        click('免费生成漫画')
+        p.wait_for_selector('.reading-actions',timeout=60000)
+        expect(p.locator('.sm-comic')).to_contain_text('我到了！')
+        click('换风格')
+        choices = p.locator('.style-modal-rail button')
+        expect(choices).to_have_count(10)
+        choices.first.click()
+        click('应用并重新漫画化')
+        p.wait_for_selector('.reading-actions',timeout=60000)
+        expect(p.locator('.sm-comic')).to_contain_text('我到了！')
+        print('Invalid media rejected, unpaid fallback, WebVTT and local style change OK')
+        with p.expect_download(timeout=30000) as jpg:
+            click('导出 JPG')
+        jpg.value.save_as(out/'guest.jpg')
+        assert (out/'guest.jpg').read_bytes().startswith(b'\xff\xd8')
+        assert not errors,errors
+        print('PASS')
+    except Exception:
+        p.screenshot(path=out/'guest-failure.png')
+        raise
+    finally:
+        browser.close()

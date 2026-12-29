@@ -1,0 +1,1 @@
+ALTER TABLE `comic_operation_logs` MODIFY COLUMN `created_at` timestamp(3) NOT NULL DEFAULT (now(3));

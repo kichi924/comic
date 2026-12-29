@@ -1,0 +1,1 @@
+{ "desc": "生漫页面均需按创作顺序访问", "rules": [{ "action": "disallow", "page": "*" }] }

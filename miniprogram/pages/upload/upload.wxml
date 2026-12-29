@@ -1,0 +1,14 @@
+<view class="page upload-page {{uiTheme}}">
+  <view class="topbar"><view class="brand"><view class="brand-mark">生</view><view><text class="brand-name">生漫</text><text class="slogan">生活入镜，故事成漫</text></view></view><button class="style-trigger" bindtap="openTheme">主题</button></view>
+  <text class="eyebrow">VIDEO TO MANGA</text>
+  <text class="hero-title">让故事，<text class="accent">自己长成漫画。</text></text>
+  <text class="lead">先用本地预处理助手抽取画面，再按故事顺序选择图片。线上只理解你确认的图片，不接收原视频。</text>
+  <view class="upload-cover" bindtap="openStyle"><image src="/assets/demo-1.jpg" mode="aspectFill"/><view class="cover-shade"></view><text>画面与故事，一起成漫</text><text class="cover-style">{{styleName}}</text></view>
+  <view class="duration-box"><text>原视频时长</text><picker mode="selector" range="{{durations}}" value="{{durationIndex}}" bindchange="changeDuration"><view class="duration-picker">≤ {{durations[durationIndex]}} 秒 <text>›</text></view></picker><text class="duration-rule">最长 3 分钟、最大 300MB · 每 60 秒最多 5 页</text></view>
+  <button class="picker" bindtap="choose" disabled="{{busy}}"><text class="picker-plus">＋</text><text class="picker-title">{{busy ? '正在读取图片…' : '导入预处理图片'}}</text><text class="picker-meta">5–20 张 JPEG · 按故事顺序选择</text></button>
+  <view class="rules"><text>✓ 原视频始终留在你的设备</text><text>✓ 上传前可逐张检查与删除</text><text>✓ 图片预处理版不含音轨，完整旁白识别请使用网页版</text></view>
+  <view class="demo-row"><text>还没有预处理图片？</text><button bindtap="demo" disabled="{{busy}}">用《雨夜来信》试一次 →</button></view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{styleOpen}}" class="sheet-scrim" bindtap="closeStyle"><view class="style-sheet" catchtap="noop"><view class="sheet-head"><text>选择漫画笔</text><button bindtap="closeStyle">完成</button></view><text class="sheet-note">只调整墨线与纸张，不改变故事、图片或积分。</text><view class="style-options"><button wx:for="{{styles}}" wx:key="id" class="{{style === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="changeStyle">{{item.name}}</button></view></view></view>
+  <view wx:if="{{themeOpen}}" class="sheet-scrim" bindtap="closeTheme"><view class="style-sheet" catchtap="noop"><view class="sheet-head"><text>页面主题</text><button bindtap="closeTheme">完成</button></view><text class="sheet-note">只改变页面颜色与光感，不影响漫画画风。</text><view class="style-options"><button class="{{uiTheme === 'classic' ? 'active' : ''}}" data-id="classic" bindtap="changeTheme">静帧纸感</button><button class="{{uiTheme === 'blossom' ? 'active' : ''}}" data-id="blossom" bindtap="changeTheme">花信柔光</button></view></view></view>
+</view>

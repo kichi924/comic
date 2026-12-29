@@ -1,0 +1,32 @@
+page { background: #fffafd; color: #242127; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 30rpx; }
+view, text, button, input, textarea, picker { box-sizing: border-box; }
+button { margin: 0; border-radius: 24rpx; line-height: 1.4; }
+button::after { border: 0; }
+button:active { opacity: .82; }
+.page { min-height: 100vh; padding: 30rpx 32rpx calc(50rpx + env(safe-area-inset-bottom)); background: radial-gradient(circle at 100% 0, #fff0f7 0, transparent 520rpx), #fffafd; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-bottom: 38rpx; }
+.brand { display: flex; align-items: center; gap: 16rpx; }
+.brand-mark { width: 70rpx; height: 70rpx; border-radius: 20rpx 15rpx 22rpx 14rpx; background: #ed2c7d; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 40rpx; font-weight: 800; transform: rotate(-5deg); }
+.brand-name { display: block; font-size: 34rpx; font-weight: 700; letter-spacing: 3rpx; }
+.slogan { display: block; color: #857982; font-size: 20rpx; margin-top: 2rpx; }
+.style-trigger { min-width: 104rpx; min-height: 88rpx; padding: 0 20rpx; background: #fff; border: 2rpx solid #eee1e8; color: #b72560; font-size: 24rpx; }
+.eyebrow { display: block; color: #d4256c; font-size: 20rpx; font-weight: 700; letter-spacing: 4rpx; margin-bottom: 20rpx; }
+.hero-title { display: block; font-family: "Songti SC", serif; font-size: 66rpx; line-height: 1.18; font-weight: 700; letter-spacing: -3rpx; }
+.accent { color: #ed2c7d; }
+.lead { display: block; color: #756b72; font-size: 26rpx; line-height: 1.7; margin-top: 22rpx; }
+.primary, .secondary { min-height: 96rpx; display: flex; align-items: center; justify-content: center; font-size: 28rpx; font-weight: 650; }
+.primary { background: #ed2c7d; color: #fff; border: 0; box-shadow: 0 12rpx 30rpx rgba(237,44,125,.18); }
+.secondary { background: #fff; color: #40363c; border: 2rpx solid #e9dfe4; }
+.muted { color: #7f737b; }
+.error { margin-top: 24rpx; padding: 24rpx; background: #fff0f4; border: 2rpx solid #efb7cc; border-radius: 18rpx; color: #9e174c; font-size: 26rpx; line-height: 1.65; }
+.sheet-scrim { position: fixed; z-index: 50; inset: 0; display: flex; align-items: flex-end; background: rgba(35,22,29,.24); }
+.style-sheet { width: 100%; padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom)); border-radius: 38rpx 38rpx 0 0; background: #fffafd; box-shadow: 0 -20rpx 70rpx rgba(45,25,35,.14); }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22rpx; }
+.sheet-head text { font-size: 36rpx; font-weight: 700; }
+.sheet-head button { min-width: 88rpx; min-height: 88rpx; background: transparent; color: #756b72; }
+.sheet-note { display: block; margin-bottom: 20rpx; color: #7d7078; font-size: 23rpx; }
+.style-options { display: grid; grid-template-columns: 1fr 1fr; gap: 14rpx; }
+.style-options button { min-height: 88rpx; padding: 12rpx; border: 2rpx solid #eadfe5; background: #fff; font-size: 25rpx; }
+.style-options button.active { border-color: #ed2c7d; background: #fff0f7; color: #c82063; }
+.classic { background:#fdfcf9; }
+.classic .brand-mark { transform:none; border-radius:16rpx; }

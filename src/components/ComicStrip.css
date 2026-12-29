@@ -1,0 +1,105 @@
+.sm-comic.manga-page {
+  --paper: #fffdf7;
+  --line-ink: #161514;
+  --lemon: #ffe344;
+  padding: 3.7%;
+  border: 1px solid #dedbd2;
+  color: var(--line-ink);
+  background: var(--paper);
+  box-shadow: 0 4px 22px #28211c0a;
+}
+.sm-comic .manga-cover {
+  border: 0;
+  aspect-ratio: 9 / 8;
+}
+.sm-comic .manga-cover > img { object-position: center; filter: none; }
+.sm-comic .manga-cover-label > b {
+  color: var(--line-ink);
+  background: var(--lemon);
+  padding: .25em .6em;
+  border: 2px solid currentColor;
+  border-radius: 30px;
+  font-size: 4cqw;
+  font-weight: 950;
+  transform: rotate(-6deg);
+}
+.sm-comic .manga-cover-label > span {
+  color: white;
+  font-size: 2.6cqw;
+  letter-spacing: .08em;
+  text-shadow: 0 1px 6px #0009;
+}
+.sm-comic .manga-cover-copy { inset: auto 6% 6%; }
+.sm-comic .manga-cover-copy > p { font-size: 3cqw; margin-top: 4cqw; }
+.sm-comic .manga-cover-copy > h1.manga-art-title { font-size: 9.5cqw; }
+.sm-comic .manga-title > span { display: block; }
+.sm-comic .manga-finish b { background: var(--lemon); border-radius: 50%; }
+.sm-comic .manga-finish span { font-size: 12px; color: #514b40; }
+.sm-chapter { content-visibility: auto; contain-intrinsic-size: auto 1100px; padding: 6px 0; }
+.sm-page-number { display: flex; gap: 6px; align-items: baseline; padding: 8px 0; font: 700 11px/1.1 ui-monospace, monospace; letter-spacing: .12em; }
+.sm-page-number b { font-size: 16px; }
+.sm-page-number::after { content: ""; flex: 1; height: 1px; background: #cecabf; }
+.sm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: max(8px, 1.8cqw); align-items: start; }
+.sm-cell { position: relative; grid-column: 1 / -1; min-width: 0; }
+.sm-cell--half { grid-column: auto; }
+.sm-sheet, .sm-frame { position: relative; isolation: isolate; }
+.sm-frame { overflow: hidden; background: var(--line-ink); }
+.sm-frame::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  z-index: 2;
+  pointer-events: none;
+  border: max(1.5px, .5cqw) solid var(--line-ink);
+}
+.sm-cell--breakout .sm-frame::after { border-width: max(3px, .95cqw); }
+.sm-cell.is-selected .sm-frame::after { box-shadow: inset 0 0 0 3px var(--lemon); }
+.sm-frame > img, .sm-frame > video { width: 100%; height: 100%; display: block; object-fit: contain; }
+.sm-frame .sm-live-media { position: absolute; inset: 0; z-index: 1; background: var(--line-ink); }
+.sm-frame .manga-impact { opacity: .24; }
+.sm-comic button.sm-frame-hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.sm-frame-hit:focus-visible { outline: 3px solid var(--lemon); outline-offset: -6px; }
+.sm-letter { display: block; position: absolute; pointer-events: none; overflow: visible; z-index: 4; }
+.manga-page--editing .sm-letter { cursor: grab; touch-action: none; pointer-events: all; user-select: none; }
+.manga-page--editing .sm-letter:active { cursor: grabbing; }
+.sm-letter > * { pointer-events: none; }
+.sm-speech-outline { filter: drop-shadow(2px 3px 0 #16151477); }
+.sm-letter--caption { filter: drop-shadow(1px 1px 0 #16151466); }
+.sm-panel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 0 1px; }
+.sm-panel-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid #dedbd2;
+  border-radius: 30px;
+  background: #fff;
+  box-shadow: none;
+  font-size: 11px;
+  color: var(--line-ink);
+  font-weight: 700;
+}
+.sm-panel-tools small { font-size: 11px; color: #8a4e22; }
+.sm-panel-tools button[aria-pressed=true] { background: var(--lemon); border-color: var(--line-ink); }
+.sm-panel-tools button.sm-replay { background: var(--line-ink); color: white; border-color: var(--line-ink); }
+.sm-panel-tools .sm-replay svg { color: var(--lemon); }
+.sm-panel-tools button.sm-replay[aria-pressed=true] { color: var(--line-ink); background: var(--lemon); }
+.sm-panel-tools button.sm-replay[aria-pressed=true] svg { color: var(--line-ink); }
+.sm-panel-tools button:disabled { cursor: default; opacity: .65; }
+.sm-cell--half .sm-panel-tools button { padding-inline: 6px; }
+.sm-clip-error { font-size: 11px; color: #92382c; }

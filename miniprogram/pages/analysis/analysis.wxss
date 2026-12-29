@@ -1,0 +1,8 @@
+.analysis-page { display: flex; flex-direction: column; justify-content: center; }
+.scan { height: 380rpx; margin-bottom: 48rpx; border: 2rpx solid #eee1e8; border-radius: 34rpx; background: linear-gradient(145deg,#fff,#fff0f7); color: #b92560; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; font-size: 24rpx; letter-spacing: 5rpx; box-shadow: 0 18rpx 50rpx rgba(75,40,58,.07); }
+.scan::before { content: '漫'; position: absolute; color: rgba(237,44,125,.07); font-family: "Songti SC",serif; font-size: 250rpx; font-weight: 700; }
+.scan-line { position: absolute; left: 36rpx; right: 36rpx; height: 3rpx; background: #ed2c7d; top: 40%; box-shadow: 0 0 24rpx rgba(237,44,125,.28); }
+.progress { display: grid; grid-template-columns: 1fr 90rpx; align-items: center; gap: 20rpx; margin-top: 30rpx; }
+.progress text { font-size: 25rpx; }
+.privacy { margin-top: 48rpx; color: #7d7078; font-size: 23rpx; line-height: 1.7; }
+.primary { margin-top: 30rpx; }

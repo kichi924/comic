@@ -1,0 +1,23 @@
+.small { font-size: 56rpx; }
+.meta { display: block; color: #7d7078; font-size: 22rpx; margin-top: 22rpx; }
+.form { display: flex; flex-direction: column; gap: 16rpx; margin-top: 34rpx; padding: 28rpx; border: 2rpx solid #eee3e9; border-radius: 26rpx; background: rgba(255,255,255,.82); }
+.label { display: block; font-size: 23rpx; font-weight: 600; margin: 14rpx 0 8rpx; }
+input, textarea { width: 100%; background: #fff; border: 2rpx solid #e9dfe4; border-radius: 16rpx; padding: 20rpx; font-size: 27rpx; line-height: 1.6; }
+textarea { min-height: 130rpx; }
+.title-input { font-family: "Songti SC", serif; font-size: 40rpx; font-weight: 700; }
+.picker-row { min-height: 88rpx; padding: 0 20rpx; border: 2rpx solid #e9dfe4; border-radius: 16rpx; background: #fff; display: flex; align-items: center; justify-content: space-between; }
+.ai { min-height: 88rpx; background: #fff0f7; color: #bd245f; font-weight: 600; }
+.section-title { margin: 40rpx 0 18rpx; display: flex; justify-content: space-between; align-items: baseline; }
+.section-title text:first-child { font-size: 34rpx; font-weight: 650; }
+.section-title text:last-child { color: #7d7078; font-size: 21rpx; }
+.panel { padding: 18rpx 18rpx 26rpx; margin-bottom: 24rpx; border: 2rpx solid #eee3e9; border-radius: 26rpx; background: #fff; box-shadow: 0 10rpx 28rpx rgba(65,40,50,.045); }
+.panel image { width: 100%; height: 340rpx; border-radius: 16rpx; background: #eee; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; min-height: 72rpx; color: #7d7078; font-size: 22rpx; }
+.motion-row { display:flex; align-items:center; justify-content:space-between; min-height:88rpx; margin-top:12rpx; font-size:25rpx; font-weight:600; }
+.actions { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1.7fr; gap: 14rpx; padding: 22rpx 0 calc(22rpx + env(safe-area-inset-bottom)); background: rgba(255,250,253,.96); }
+.style-noir { filter: grayscale(1) contrast(1.25); }
+.style-urban { filter: saturate(.55) contrast(1.08); }
+.style-romance { filter: saturate(.7) brightness(1.12); }
+.style-retro { filter: sepia(.55) contrast(1.16); }
+.style-watercolor { filter: saturate(.8) brightness(1.08); }
+.style-paper { filter: saturate(.35) contrast(.94); }

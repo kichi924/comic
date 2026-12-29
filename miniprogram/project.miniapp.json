@@ -1,0 +1,8 @@
+{
+  "appid": "touristappid",
+  "projectname": "shengman",
+  "permission": {
+    "scope.writePhotosAlbum": { "desc": "用于把你导出的漫画长图保存到相册" }
+  },
+  "requiredPrivateInfos": ["chooseMedia"]
+}
