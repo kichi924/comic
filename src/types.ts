@@ -17,7 +17,7 @@ export type ComicPanel = {
   redrawStyle?: string
   redrawRecipeVersion?: string
   caption: string
-  captionSource?: '画面事实' | '画面字幕' | '原声转写' | '导入字幕' | '无'
+  captionSource?: '创作配文' | '手动编辑' | '画面事实' | '画面字幕' | '原声转写' | '导入字幕' | '无'
   captionTranscriptIndex?: number | null
   narrativePurpose?: string
   beatSummary?: string
@@ -30,6 +30,7 @@ export type ComicPanel = {
   keyObjectBox?: SubjectBox | null
   sfx: string
   sfxDisabled?: boolean
+  sfxTranscriptIndex?: number | null
   shot: ShotType
   scene: string
   action: string
@@ -38,7 +39,7 @@ export type ComicPanel = {
   evidence: string
   metrics: FrameMetrics
   page?: number
-  dialogueSource?: '导入字幕' | '画面字幕' | '语音旁白' | '语音对白' | '无'
+  dialogueSource?: '创作配文' | '手动编辑' | '导入字幕' | '画面字幕' | '语音旁白' | '语音对白' | '无'
   dialogueTranscriptIndex?: number | null
   dialogueTail?: 'auto' | 'left' | 'right' | 'top' | 'bottom'
   layout?: 'full' | 'half' | 'breakout'

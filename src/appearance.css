@@ -181,3 +181,10 @@ html[data-site-skin]:not([data-site-skin='classic']) {
 .skin-preview span {background:var(--s-tint);color:#fff;padding:1.4cqw 3cqw;border-radius:20px;font:600 3cqw var(--font-sans)}
 .mc .site-design>.mc-dark {min-height:43px}
 .mc .site-design small[role=status] {color:var(--mc-ink);text-align:center}
+.panel-editor .frame-launch {display:flex;align-items:center;text-align:left;gap:12px;margin:10px 0;width:100%;background:var(--pale,#ffefac);border-radius:14px;padding:8px 12px;color:var(--tone,#221e1a)}
+.frame-launch img{width:62px;height:54px;object-fit:cover;border-radius:9px}
+.frame-launch small{font-size:11px;display:block;opacity:.82;margin-top:3px}
+.frame-launch svg{margin-left:auto}
+.panel-editor .sfx-palette{display:flex;gap:6px;flex-wrap:wrap}
+.panel-editor .sfx-palette button{font-weight:850;font-size:14px;padding:6px 9px;color:#ac3729;border:1px solid #e4d9c9;background:#fffdf8;border-radius:10px}
+.panel-editor .sfx-palette button[aria-pressed=true]{background:#ffe5af;color:#762518;border-color:currentColor}

@@ -1,4 +1,4 @@
-const CACHE = 'shengman-v79'
+const CACHE = 'shengman-v80'
 const PRECACHE = ['/manifest.webmanifest', '/icons/icon-192.png']
 
 self.addEventListener('install', event => {

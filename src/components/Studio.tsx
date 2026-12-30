@@ -82,7 +82,7 @@ export function Studio({ready,busy,mode,style,aiStyle,onStyle,onUpload,onDrop,on
           </div>
         })}
       </div>
-      <p className="sm-gallery-note">{ai?ready?'AI 画风示意，实际效果随视频内容而变化。生成前可确认积分。':'AI 画风暂供预览。上传视频后，可用 10 种本地画风免费创作。':'本地画风保留原片构图，可免费生成。'}</p>
+      <p className="sm-gallery-note">{ai?ready?'AI 画风示意，实际效果随视频内容而变化。生成前可确认积分。':'AI 画风暂供预览。上传视频后，可用 10 种本地画风免费创作。':'10 种画风均用本站算法实绘，保留原片构图。左右滑动查看更多。'}</p>
     </section>
     {preview && <div className="sm-shade" onClick={()=>setPreview(undefined)}>
       <section className="sm-dialog sm-preview" role="dialog" aria-label="画风预览" onClick={e=>e.stopPropagation()}>

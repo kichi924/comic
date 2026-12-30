@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { AudioLines, Move, Play, Square } from 'lucide-react'
+import { AudioLines, Move, Play, Square, ScanLine } from 'lucide-react'
 import type { ComicPanel } from '@/types'
 import { buildComicPages, LETTER_FONT, letteringLines, type Lettering, type OverlayKind, type PanelLayout } from '@/lib/overlay-layout'
 import { emphasisKind, titleArtFor } from '@contracts/comic-rules'
 import { SPEECH_BUBBLE_HEIGHT, SPEECH_BUBBLE_WIDTH, speechBubblePath } from '@/lib/speech-bubble'
 import { imageHasVisibleContent } from '@/lib/image-content'
 import { hasDisplayableComicImage } from '@/lib/comic'
+import { LivePreview } from './LivePreview'
 import { LiveClip } from './LiveClip'
 import './ComicStrip.css'
 
@@ -16,6 +17,7 @@ type StripProps = {
   editable?: boolean
   readOnly?: boolean
   selectedId?: string
+  onReframe?: (index:number)=>void
   onSelect?: (index: number) => void
   onMoveOverlay?: (panelId: string, kind: OverlayKind, point: { x: number, y: number }) => void
   onEditOverlay?: (panelId: string, kind: 'caption' | 'dialogue' | 'sfx') => void
@@ -110,7 +112,7 @@ type CellProps = Omit<StripProps, 'panels' | 'title' | 'styleId'> & {
   setLive: (id: string | null) => void
 }
 
-function PanelCell({ panel, index, layout, editable, selectedId, onSelect, onMoveOverlay, onEditOverlay, onToggleMotion, onToggleSfx, active, setLive }: CellProps) {
+function PanelCell({ panel, index, layout, editable, selectedId, onSelect, onReframe, onMoveOverlay, onEditOverlay, onToggleMotion, onToggleSfx, active, setLive }: CellProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState(false)
   const hasLive = Boolean(panel.motionSrc || (panel.liveFrames?.length ?? 0) > 1)
@@ -141,11 +143,13 @@ function PanelCell({ panel, index, layout, editable, selectedId, onSelect, onMov
           aria-label={editable ? `编辑第 ${number} 格` : playing ? `停止第 ${number} 格 Live` : `播放第 ${number} 格 Live`}
           onClick={() => editable ? onSelect?.(index) : toggle()} />}
       </div>
-      {layout.lettering.map(item => playing && !item.outside ? null : <PanelLettering key={item.kind}
+      {layout.lettering.map(item => <PanelLettering key={item.kind}
         item={item} panel={panel} layout={layout} editable={editable} onMoveOverlay={onMoveOverlay} onEditOverlay={onEditOverlay} />)}
     </div>
     {(canPlay || editable) && <div className="sm-panel-tools">
       {editable && <button type="button" onClick={() => onSelect?.(index)} aria-label={`第 ${number} 格设置`}><Move size={12} />{number}</button>}
+      {editable && onReframe && <button type="button" onClick={()=>onReframe(index)} aria-label={`第 ${number} 格重选画面`}><ScanLine size={14}/>选帧</button>}
+      {canPlay && !playing && <LivePreview key={panel.id+':'+panel.time} panel={panel} index={index}/>}
       {editable && status && <small>{status}</small>}
       {canPlay && <button type="button" className="sm-replay" aria-pressed={!!playing} onClick={toggle} aria-label={`第 ${number} 格${playing ? '暂停' : '播放'}原片节选`}>
         {playing ? <Square size={10} fill="currentColor" /> : <Play size={10} fill="currentColor" />} LIVE{!editable && <span>{playing ? '返回漫画' : '原片回放'}</span>}
@@ -169,6 +173,7 @@ export function ComicStrip({ title, panels, styleId, editable = false, readOnly,
   const nextCover = useCallback(() => setCoverIndex(index => index + 1), [])
   const editing = editable && !readOnly
   const coverPanel = panels[coverIndex]
+  const teaser=panels.findIndex(panel=>panel.motionEnabled && (panel.motionSrc || (panel.liveFrames?.length??0)>1))
   const displayTitle = title.trim() || '我的漫画'
   const titleStyleId = styleId || panels.find(panel => panel.redrawStyle)?.redrawStyle || 'noir'
   const titleArt = titleArtFor(titleStyleId)
@@ -182,6 +187,7 @@ export function ComicStrip({ title, panels, styleId, editable = false, readOnly,
     {editing || !coverPanel ? <header className="manga-title"><span>SHENGMAN / ORIGINAL</span>{titleHeading}</header>
       : <section id="comic-cover" data-testid="comic-cover" className="manga-cover" aria-label={`漫画封面，${displayTitle}`}>
         <PanelImage panel={coverPanel} index={coverIndex} onUnavailable={nextCover} />
+        {teaser>=0 && !live && <LivePreview panel={panels[teaser]} index={teaser}/>}
         <div className="manga-cover-label"><b>生漫</b><span>SHENGMAN / ORIGINAL</span></div>
         <div className="manga-cover-copy">
           {titleHeading}

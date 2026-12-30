@@ -35,3 +35,15 @@ export function selectStoryboardIndexes<T extends StoryboardCandidate>(candidate
   }
   return [...chosen].sort((a, b) => a - b)
 }
+
+// PySceneDetect AdaptiveDetector's local comparison principle, applied to
+// normalized thumbnail differences. Keep absolute cuts and reject slow pans.
+export function adaptiveCutLevels(deltas:number[]) {
+  return deltas.map((v,i)=>{
+    if(i===0||i===deltas.length-1||v<.065||v>=.18)return v
+    const others=deltas.slice(Math.max(1,i-2),i).concat(deltas.slice(i+1,i+3))
+    const baseline=others.reduce((sum,n)=>sum+n,0)/others.length
+    if(v<Math.max(.065,baseline*3) || deltas[i+1]>.06)return v
+    return .18
+  })
+}

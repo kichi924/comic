@@ -11,3 +11,4 @@ services:
       APP_ID: shengman-cloud-preview
       PRIVATE_PREVIEW: "true"
       ASR_ENABLED: "false"
+      ASR_ZH_LOCAL: "true"

@@ -123,11 +123,39 @@ function getTranscriber(onProgress: (value: number, label: string) => void) {
   return transcriberPromise
 }
 
-export async function analyzeAudio(file: File, onProgress: (value: number, label: string) => void, language: 'zh' | 'en'): Promise<AudioAnalysis> {
+async function transcribeMandarin(pcm:Float32Array, progress:(n:number,msg:string)=>void, signal?:AbortSignal):Promise<AudioAnalysis>{
+  if(signal?.aborted)throw new Error('已跳过语音')
+  progress(51,'正在准备普通话识别，首次加载约 60 MB，可跳过')
+  const worker=new Worker(new URL('./zh-asr.worker.ts', import.meta.url),{type:'module'})
+  let cancel:()=>void
+  const task=new Promise<TranscriptSegment[]>((resolve,reject)=>{
+    cancel=()=>reject(new Error('已跳过语音'))
+    signal?.addEventListener('abort',cancel,{once:true})
+    worker.onmessage=event=>{
+      const {segments,error,progress:ratio}=event.data
+      if(error)reject(new Error('普通话识别失败，可改用字幕或手动配文'))
+      else if(segments)resolve(segments)
+      else progress(52+Math.round(ratio*19),'本机转写 '+Math.round(ratio*100)+'%')
+    }
+    worker.onerror=()=>reject(new Error('此浏览器无法运行普通话识别，可改用字幕'))
+    worker.postMessage(pcm,[pcm.buffer])
+  })
+  try {
+    const segments=await withTimeout(task,240000,'语音识别超时，可导入字幕')
+    if(segments.length>180)throw new Error('语句过多，请剪短视频')
+    return {status:'recognized',source:'asr',segments,transcript:segments.map(s=>s.text).join(' ')}
+  } finally {
+    worker.terminate()
+    signal?.removeEventListener('abort',cancel!)
+  }
+}
+
+export async function analyzeAudio(file: File, onProgress: (value: number, label: string) => void, language: 'zh' | 'en', zhLocal=false, signal?:AbortSignal): Promise<AudioAnalysis> {
   onProgress(12, '正在本机检查视频音轨')
   const pcm = await extractPcm(file, onProgress)
   if (!pcm || pcm.length < 1600 || !pcm.some(sample => Math.abs(sample) > .0001)) return { status: 'no_audio', transcript: '', segments: [] }
   try {
+    if(zhLocal && language==='zh')return await transcribeMandarin(pcm,onProgress,signal)
     onProgress(50, '首次使用需下载语音模型到本机缓存；识别在浏览器本地运行，视频与音轨不会上传')
     const transcriber = await getTranscriber(onProgress)
     const audioSeconds = pcm.length / 16000
@@ -159,9 +187,9 @@ export async function analyzeAudio(file: File, onProgress: (value: number, label
 }
 
 /** 语音是可选证据，不再是整次创作的单点故障。 */
-export async function analyzeAudioOrDegrade(file: File, onProgress: (value: number, label: string) => void, language: 'zh' | 'en'): Promise<AudioAnalysis> {
+export async function analyzeAudioOrDegrade(file: File, onProgress: (value: number, label: string) => void, language: 'zh' | 'en', zhLocal=false, signal?:AbortSignal): Promise<AudioAnalysis> {
   try {
-    return await analyzeAudio(file, onProgress, language)
+    return await analyzeAudio(file, onProgress, language,zhLocal,signal)
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : String(caught)
     onProgress(72, '语音不可用，已保留画面基础稿并继续纯画面理解')

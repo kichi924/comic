@@ -60,3 +60,5 @@ venv/
 
 # Local environment metadata
 .backend-features.json
+
+/public/zh-ctc-v1/

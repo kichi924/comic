@@ -1,3 +1,5 @@
+import { inkPixelsCooperatively } from './print-ink'
+export { inkPixels, LOCAL_STYLE_RECIPES } from './print-ink'
 import type { StyleId } from './styles'
 export type { StyleId } from './styles'
 
@@ -58,89 +60,20 @@ export async function mapWithConcurrency<T, R>(items: T[], limit: number, worker
   return results
 }
 
-export const LOCAL_STYLE_RECIPES: Record<StyleId, { filter: string, levels: number, mix: number, line: number, tone: 'none' | 'dots' | 'hatch' }> = {
-  noir: { filter: 'grayscale(1) contrast(1.9) brightness(1.08)', levels: 4, mix: .96, line: 1.3, tone: 'dots' },
-  urban: { filter: 'saturate(.38) contrast(1.38) brightness(.97)', levels: 5, mix: .9, line: 1.05, tone: 'none' },
-  cityInk: { filter: 'grayscale(1) contrast(1.58) brightness(.98)', levels: 4, mix: .95, line: 1.4, tone: 'hatch' },
-  retro: { filter: 'grayscale(.9) sepia(.55) contrast(1.52)', levels: 5, mix: .92, line: 1.18, tone: 'hatch' },
-  romance: { filter: 'saturate(.58) brightness(1.13) contrast(1.06)', levels: 6, mix: .84, line: .68, tone: 'none' },
-  painted: { filter: 'saturate(1.24) brightness(1.08) contrast(.94) sepia(.08)', levels: 6, mix: .88, line: .58, tone: 'none' },
-  watercolor: { filter: 'saturate(.82) brightness(1.1) contrast(.94)', levels: 8, mix: .78, line: .48, tone: 'none' },
-  delicate: { filter: 'saturate(.66) brightness(1.15) contrast(.92)', levels: 7, mix: .82, line: .52, tone: 'none' },
-  inkColor: { filter: 'saturate(.74) contrast(1.42) sepia(.16)', levels: 5, mix: .93, line: 1.15, tone: 'none' },
-  paper: { filter: 'saturate(.46) sepia(.18) brightness(1.1) contrast(1.06)', levels: 6, mix: .86, line: .78, tone: 'none' },
-}
-
-type InkPalette = { ink: [number, number, number], paper: [number, number, number], chroma: number }
-const PALETTES: Record<StyleId, InkPalette> = {
-  noir: { ink: [14, 14, 17], paper: [251, 250, 247], chroma: 0 },
-  urban: { ink: [20, 34, 54], paper: [255, 226, 170], chroma: .66 },
-  cityInk: { ink: [10, 17, 27], paper: [226, 237, 243], chroma: 0 },
-  retro: { ink: [45, 19, 21], paper: [248, 218, 163], chroma: .2 },
-  romance: { ink: [91, 51, 84], paper: [255, 240, 243], chroma: .94 },
-  painted: { ink: [56, 48, 40], paper: [255, 245, 211], chroma: .90 },
-  watercolor: { ink: [36, 69, 76], paper: [251, 253, 231], chroma: 1.02 },
-  delicate: { ink: [56, 45, 73], paper: [247, 255, 255], chroma: 1.08 },
-  inkColor: { ink: [7, 28, 31], paper: [234, 199, 151], chroma: 1.36 },
-  paper: { ink: [69, 53, 41], paper: [255, 241, 200], chroma: 1.04 },
-}
-
-/** 亮度分阶保留原色相；边缘从未分阶的明度提取，以免把色带画成轮廓。 */
-export function inkPixels(data: Uint8ClampedArray, width: number, height: number, style: StyleId, strength?: number) {
-  const { levels, mix, line, tone } = LOCAL_STYLE_RECIPES[style]
-  const { ink, paper, chroma } = PALETTES[style]
-  const luminance = new Uint8Array(width * height)
-  for (let i = 0; i < luminance.length; i++) {
-    const p = 4 * i
-    luminance[i] = (data[p] * 54 + data[p + 1] * 183 + data[p + 2] * 19) >> 8
-  }
-  const step = 255 / (levels - 1)
-  const stepped = Float32Array.from({ length: 256 }, (_, l) => (l * (1 - mix) + Math.round(l / step) * step * mix) / 255)
-  const lineStrength = strength ?? line
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const i = y * width + x
-    const l = luminance[i]
-    let value = stepped[l]
-    if (x > 0 && x + 1 < width && y > 0 && y + 1 < height) {
-      const left = luminance[i - 1], right = luminance[i + 1]
-      const top = luminance[i - width], bottom = luminance[i + width]
-      const gradient = Math.abs(right - left) + Math.abs(bottom - top)
-      const ridge = Math.max(0, left + right + top + bottom - 4 * l)
-      const edge = Math.min(.95, Math.max(0, gradient + ridge * .45 - 17) / 110 * lineStrength)
-      // 轻柔变化区域平滑量化，保留高反差轮廓与瞳孔等微细深色结构。
-      const shade = gradient < 24 ? (4 * l + left + right + top + bottom) >> 3 : l
-      value = stepped[shade] * (1 - edge)
-    }
-    if (tone !== 'none' && value > .05 && value < .95) {
-      // 亮处留白，中间调才铺网点。斜排线只进入阴面。
-      const dx = (x + 3 * Math.floor(y / 6)) % 6 - 2.5
-      const dy = y % 6 - 2.5
-      if (tone === 'dots' && dx * dx + dy * dy < 7 * (1 - value)) value *= .42
-      if (tone === 'hatch' && (x + y) % 6 === 0 && value < .68) value *= .62
-    }
-    const colorAmount = chroma * Math.min(1, .32 + value * 2)
-    for (let c = 0; c < 3; c++) {
-      const p = 4 * i + c
-      data[p] = ink[c] + (paper[c] - ink[c]) * value + (data[p] - l) * colorAmount
-    }
-  }
-}
-
 export async function stylizeFrame(src: string, style: StyleId, lineStrength?: number) {
   if (!src) throw new Error('缺少原帧，无法进行本地漫画化')
   const image = await loadImage(src)
   const canvas = document.createElement('canvas')
-  canvas.width = Math.min(720, Math.max(1, Math.round(1440 * image.width / image.height)))
-  canvas.height = Math.max(1, Math.round(canvas.width * image.height / image.width))
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-  const recipe = LOCAL_STYLE_RECIPES[style]
-  ctx.filter = recipe.filter
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-  ctx.filter = 'none'
-  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  inkPixels(pixels.data, canvas.width, canvas.height, style, lineStrength)
-  ctx.putImageData(pixels, 0, 0)
   try {
+    const scale = Math.min(720 / image.width, 1440 / image.height)
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    await inkPixelsCooperatively(pixels.data, canvas.width, canvas.height, style, lineStrength)
+    ctx.putImageData(pixels, 0, 0)
     return await canvasToJpeg(canvas, .92)
   } finally {
     canvas.width = 1

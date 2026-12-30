@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectStoryboardIndexes } from './storyboard-selection'
+import { adaptiveCutLevels, selectStoryboardIndexes } from './storyboard-selection'
 
 describe('戏剧候选帧筛选', () => {
   it('全局高运动帧不会挤掉其他故事时间段', () => {
@@ -40,4 +40,10 @@ describe('漫画候选画面可读性', () => {
     expect(selected).toContain(1)
     expect(selected).not.toContain(2)
   })
+})
+
+it('识别暗场中相对突变，排除连续摇摄和极低变化',()=>{
+  expect(adaptiveCutLevels([0,.013,.084,.012,.01])[2]).toBe(.18)
+  expect(adaptiveCutLevels([0,.09,.1,.09,.09])[2]).toBe(.1)
+  expect(adaptiveCutLevels([0,0,.02,0,0])[2]).toBe(.02)
 })

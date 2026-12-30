@@ -1,7 +1,7 @@
 import { ALL_FORMATS, BlobSource, CanvasSink, Input, type InputVideoTrack } from 'mediabunny'
 import type { SubjectBox } from '@/types'
 import { candidateBudget } from '@contracts/comic-rules'
-import { selectStoryboardIndexes } from './storyboard-selection'
+import { adaptiveCutLevels, selectStoryboardIndexes } from './storyboard-selection'
 import { imageHasVisibleContent, visibleImageMetrics } from './image-content'
 
 export type FrameMetrics = {
@@ -79,7 +79,7 @@ export function estimateDetailBox(data: Uint8ClampedArray, width: number, height
   return { x, y, width: w, height: h }
 }
 
-function measure(canvas: HTMLCanvasElement, preview: HTMLCanvasElement) {
+export function measure(canvas: HTMLCanvasElement, preview: HTMLCanvasElement) {
   const context = canvas.getContext('2d', { willReadFrequently: true })!
   const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
   let brightness = 0, warmth = 0, saturation = 0, count = 0
@@ -225,9 +225,12 @@ export async function analyzeVideo(file: File, onProgress: (value: number, label
       }
     }
     const stable = readable.filter(probe => probe.usable)
+    const levels=adaptiveCutLevels(stable.map(f=>f.metrics.sceneChange??0))
+    stable.forEach((probe,i)=>{probe.metrics.sceneChange=levels[i]})
     const selected = selectStoryboardIndexes(stable, outputCount).map(index => stable[index])
     if (selected.length < 2) throw new Error('清晰画面不足两格，请换用非纯色视频')
-    const width = candidateBudget(duration) > 10 ? 384 : 448
+    // Protect line detail on faces and cap portrait memory on mobile.
+    const width = Math.max(2, Math.min(track.displayWidth,720,Math.round(1120/ratio)))
     const height = Math.max(2, Math.round(width * ratio))
     const { canvasToJpeg } = await import('./comic')
     const frames: ExtractedFrame[] = []
@@ -241,7 +244,7 @@ export async function analyzeVideo(file: File, onProgress: (value: number, label
       const actualTime = selected[index].time
       const motion = difference(measured.signature, previousSignature)
       previousSignature = measured.signature
-      const image = await canvasToJpeg(canvas, 0.82)
+      const image = await canvasToJpeg(canvas, 0.9)
       let id = `F${Math.round(actualTime * 1000)}`
       if (frames.some(frame => frame.id === id)) id += `-${index + 1}`
       frames.push({

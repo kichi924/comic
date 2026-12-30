@@ -9,3 +9,10 @@
 - 生漫 v78 的首页插图与六张 AI 风格展示卡为本次生成的示意素材。视频示例、原本地样图及历史参考资料来自上传的 v77 包，正式发布前请核对其商用授权。
 
 - v79「晴日手记」的相机与花海、「樱花粉」的猫与樱花由本次图像生成工具制作。两幅图均为站点插画，画风卡片仅作预览。
+
+## v80
+
+- 十张本地样图由本次生成的摄影风格素材经应用自身渲染器处理。非真实用户投稿。
+- 分镜沿用上述两套技能的时间顺序和证据规则。参考 [PySceneDetect AdaptiveDetector](https://github.com/Breakthrough/PySceneDetect/blob/main/scenedetect/detectors/adaptive_detector.py) 的邻域相对变化方法，结合自有 RGB 网格和稳定性判断。
+- 漫画处理参考 [OpenCV NPR](https://github.com/opencv/opencv/blob/4.x/modules/photo/src/npr.cpp) 的保边与提线流程及 [Lygia Kuwahara](https://github.com/patriciogonzalezvivo/lygia/blob/main/filter/kuwahara.glsl) 的局部滤色思路，独立实现像素算法。
+- 普通话识别使用 [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) 的 zipformer-ctc-small-zh-int8-2025-07-16，浏览器端 ONNX Runtime Web 推理。字节词表格式参照 [icefall](https://github.com/k2-fsa/icefall/blob/master/icefall/byte_utils.py)。权重未提交，商业发行前需单独核实该模型的使用和分发授权。

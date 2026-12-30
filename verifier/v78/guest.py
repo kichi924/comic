@@ -53,7 +53,7 @@ with sync_playwright() as pw:
         click('换风格')
         choices = p.locator('.style-modal-rail button')
         expect(choices).to_have_count(10)
-        choices.first.click()
+        choices.nth(1).click()
         click('应用并重新漫画化')
         p.wait_for_selector('.reading-actions',timeout=60000)
         expect(p.locator('.sm-comic')).to_contain_text('我到了！')

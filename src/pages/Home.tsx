@@ -6,7 +6,7 @@ import { Published } from '@/components/Published'
 import { parseSubtitles } from '@/lib/subtitles'
 import { downloadShare } from '@/lib/share-file'
 import { Brand } from '@/components/Brand'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowLeft, ArrowRight, Brush, Check, Clapperboard, Coins, Crown, CircleHelp, LoaderCircle, MoveHorizontal, Play, PenLine, Share2, UserRound, RefreshCw, Save, Settings2, Sparkles, Trash2, Upload, Volume2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { AI_STYLES, STYLES, type AiStyleId, type StyleId } from '@/lib/styles'
@@ -27,6 +27,14 @@ import { readStyleChoice, STYLE_CHOICE_KEY, STYLE_SHOWCASE, styleConfirmationSta
 import { bindClientLifecycle, ensureClientSession, startClientSession, traceClientEvent } from '@/lib/client-session'
 import { authorizedRedrawPanelCount, degradePanelToOriginal, confirmedRedrawIds, hasPendingRedrawWork, needsUnderstandingBeforeRedrawRecovery, resetPanelForRedraw, serverCreditBalance } from '@/lib/redraw-state'
 import { normalizeGeneratedStoryTitle } from '@contracts/story'
+
+const FrameStudio=lazy(()=>import('@/components/FrameStudio').then(m=>({default:m.FrameStudio})))
+function editLine(panel:ComicPanel, kind:'caption'|'dialogue'|'sfx'|'ambience', value:string): ComicPanel {
+  if(kind==='dialogue') return {...panel,dialogue:value,dialogueSource:value?'手动编辑':'无',dialogueTranscriptIndex:null,speaker:value?panel.speaker:''}
+  if(kind==='caption') return {...panel,caption:value,captionSource:value?'手动编辑':'无',captionTranscriptIndex:null}
+  if(kind==='sfx') return {...panel,sfx:value,sfxDisabled:false,sfxTranscriptIndex:null}
+  return {...panel,ambience:value}
+}
 
 function restorePanelMotion(panel: ComicPanel): ComicPanel {
   return { ...panel, motionType: 'video', motionSrc: undefined, liveFrames: undefined }
@@ -62,12 +70,15 @@ export default function Home() {
   const [pending,setPending]=useState<File>()
   const [subtitles,setSubtitles]=useState<AudioAnalysis>()
   const [aiStory,setAiStory]=useState(false)
+  const [framing,setFraming]=useState(false)
+  const [voiceMode,setVoiceMode]=useState<'story'|'caption'|'source'>('story')
+  const [soundWords,setSoundWords]=useState(true)
   const [speech,setSpeech]=useState(true)
   const [loginOpen,setLoginOpen]=useState(false)
   const [help,setHelp]=useState(false)
   const [publishOpen,setPublishOpen]=useState(false)
   const [liveShare,setLiveShare]=useState(false)
-  const [capabilities,setCapabilities]=useState({ai:false,redraw:false,asr:false,privatePreview:false})
+  const [capabilities,setCapabilities]=useState({ai:false,redraw:false,asr:false,zhLocal:false,privatePreview:false})
   const lastSignature=useRef('')
   const [localOnly,setLocalOnly]=useState(false)
   const [skipVoice,setSkipVoice]=useState<null | (()=>void)>(null)
@@ -400,7 +411,7 @@ export default function Home() {
   const chosenMode=creationMode, chosenStyle=style
   const processVideo = async (file: File, demo = false) => {
     const creationMode = demo ? 'faithful' : chosenMode
-    const style = demo ? 'watercolor' : chosenStyle
+    const style = chosenStyle
     if (demo) commitStyleChoice('faithful',style,aiStyle)
     startClientSession()
     setCentralIdea('');setStoryBeats([]);setShareUrl('');setLiveShare(false)
@@ -453,7 +464,7 @@ export default function Home() {
     if (demo) {setHint(sourceHint);setSubtitles(undefined)}
     let deliveredPanels: ComicPanel[] = []
     try {
-      const [{ stylizeFramesDetailed }, { analyzeVideo }, { analyzeAudioOrDegrade }, { understandInBackground }, { buildReadableDraft, frameToReadablePanel, applyAudioToReadableDraft }] = await Promise.all([
+      const [{ stylizeFramesDetailed }, { analyzeVideo }, { analyzeAudioOrDegrade }, { understandInBackground }, { buildReadableDraft, frameToReadablePanel, applyAudioToReadableDraft, applyComicVoice }] = await Promise.all([
         import('@/lib/comic'), import('@/lib/video'), import('@/lib/audio'), import('@/lib/understanding'), import('@/lib/readable-draft'),
       ])
       const local = { video: 4, audio: 4 }
@@ -465,9 +476,10 @@ export default function Home() {
       const skipAudio:AudioAnalysis={status:'no_audio',segments:[],transcript:''}
       const linkedJob=activeJob.current
       let voiceActive=true
+      const voiceAbort=new AbortController()
       const audioPromise = (demo || subtitles || !speech || !capabilities.asr ? Promise.resolve(demo ? skipAudio : subtitles || skipAudio) : Promise.race([
-        analyzeAudioOrDegrade(file,(value,label)=>{if(voiceActive && lastFile.current===file)updateLocal('audio',value,label)},speechLanguage),
-        new Promise<AudioAnalysis>(resolve=>setSkipVoice(()=>()=>resolve(skipAudio)))
+        analyzeAudioOrDegrade(file,(value,label)=>{if(voiceActive && lastFile.current===file)updateLocal('audio',value,label)},speechLanguage,capabilities.zhLocal,voiceAbort.signal),
+        new Promise<AudioAnalysis>(resolve=>setSkipVoice(()=>()=>{resolve(skipAudio);voiceAbort.abort()}))
       ])).then(async value => {
         voiceActive=false
         if(lastFile.current!==file) return value
@@ -501,23 +513,16 @@ export default function Home() {
           motionType:'video' as const, clipStart:start, clipEnd:Math.min(start+1.5,result.duration)}
       })
       if(demo){
-        // Original sample script only. Never assign these lines to a user's film.
-        const script = [
-          ['那天，雨下了一整夜。','','沙沙'],
-          ['我赶上了末班车。','','哐当'],
-          ['这条路，已经十年没走过了。','',''],
-          ['旧车票的背面，只有一句话。','我等你。',''],
-          ['门口的灯还亮着。','','咚咚'],
-          ['','回来啦？',''],
-        ]
-        const picked = new Set<number>()
-        basePanels=script.flatMap(([caption,dialogue,sfx],beat)=>{
+        basePanels=Array.from({length:6},(_,i)=>i).flatMap(beat=>{
           const frame=result.frames.filter(f=>Math.floor(f.time/2)===beat).sort((a,b)=>Math.abs(a.time-beat*2-1)-Math.abs(b.time-beat*2-1))[0]
-          if(!frame||picked.has(frame.time))return []
-          picked.add(frame.time)
-          return [{...frameToReadablePanel(frame),caption,dialogue,sfx,page:beat<3?1:2, motionEnabled:beat===0||beat===5,
+          if(!frame)return []
+          return [{...frameToReadablePanel(frame),page:beat<3?1:2, motionEnabled:beat===0||beat===5,
             motionType:'video' as const,motionSrc:result.url,clipStart:beat*2+.15,clipEnd:beat*2+1.65}]
         })
+      }
+      if(creationMode==='faithful' && (demo || !aiStory)) {
+        basePanels=applyComicVoice(basePanels,demo ? {demo:true,mode:'story'} :
+          {mode:voiceMode,hasTranscript:audio.segments.length>0,sfx:soundWords})
       }
       deliveredPanels = basePanels
       setPanels(basePanels)
@@ -528,7 +533,7 @@ export default function Home() {
         if (stylingStarted || creationMode !== 'faithful') return
         stylingStarted = true
         const concurrency = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4 ? 1 : 2
-        styledCandidates = stylizeFramesDetailed(result.frames, style, styledFrameCache.current, concurrency)
+        styledCandidates = stylizeFramesDetailed(!demo && aiStory ? result.frames : basePanels, style, styledFrameCache.current, concurrency)
       }
       let understanding: UnderstandingResult | null = null
       if (activeJob.current && !demo && (creationMode === 'redraw' || aiStory)) {
@@ -595,7 +600,7 @@ export default function Home() {
         startStyling()
         const styled = await styledCandidates
         traceClientEvent('本地漫画化处理完成', { requestedStyle: style, localFilterApplied: true, imageModelRequested: false, candidateCount: result.frames.length, failedCandidates: styled.failedIds.length })
-        completedPanels = understoodPanels.map(panel => ({ ...panel, styledImage: styled.images.get(panel.id) || panel.image, styledImageKey: undefined }))
+        completedPanels = understoodPanels.map(panel => ({ ...panel, styledImage: styled.images.get(panel.id) || styled.images.get(panel.id.split("-panel-")[0]) || panel.image, styledImageKey: undefined }))
         if (styled.failedIds.length) toast.warning(`${styled.failedIds.length} 格图片读取失败，已保留原帧；其余画面已应用新风格`)
       }
       deliveredPanels = completedPanels
@@ -678,6 +683,7 @@ export default function Home() {
     toast.success('原片已关联，可在编辑中切换 Live')
   }
   const reprocessStyle = async () => {
+    setShareUrl('')
     if (!styleDirty || busy) { setStyleOpen(false); return }
     const previous = { creationMode, style, aiStyle }
     traceClientEvent('应用新风格请求', {
@@ -700,7 +706,7 @@ export default function Home() {
         const sources = panels.map(panel => ({ id: panel.id, image: panel.image || panel.styledImage }))
         const styled = await stylizeFramesDetailed(sources, draftStyle, styledFrameCache.current, 2)
         traceClientEvent('本地漫画化处理完成', { requestedStyle: draftStyle, localFilterApplied: true, imageModelRequested: false, candidateCount: sources.length, failedCandidates: styled.failedIds.length })
-        nextPanels = panels.map(panel => ({ ...panel, styledImage: styled.images.get(panel.id) || panel.image || panel.styledImage, styledImageKey: undefined, redrawStatus: undefined, redrawError: undefined, redrawStyle: undefined, redrawRecipeVersion: undefined }))
+        nextPanels = panels.map(panel => ({ ...panel, styledImage: styled.images.get(panel.id) || styled.images.get(panel.id.split("-panel-")[0]) || panel.image || panel.styledImage, styledImageKey: undefined, redrawStatus: undefined, redrawError: undefined, redrawStyle: undefined, redrawRecipeVersion: undefined }))
         if (styled.failedIds.length) toast.warning(`${styled.failedIds.length} 格保留原帧，其余画面已明确应用新风格`)
       }
       setPanels(nextPanels); setProgress(96); setProgressLabel('正在保存新风格图片与原有分镜文字')
@@ -750,7 +756,7 @@ export default function Home() {
   const togglePanelSfx = (panelId: string) => {
     const target = panels.find(panel => panel.id === panelId)
     if (!target) return
-    if (!target.sfx && !target.sfxDisabled) {
+    if (!target.sfx) {
       const suggestion = recommendedSfx(target)
       setPanels(current => current.map(panel => panel.id === panelId ? { ...panel, sfx: suggestion, sfxDisabled: false } : panel))
       if (!suggestion) setOverlayEditor({ panelId, kind: 'sfx' })
@@ -766,7 +772,7 @@ export default function Home() {
   const updateOverlayText = (value: string) => {
     if (!overlayEditor) return
     const { panelId, kind } = overlayEditor
-    setPanels(current => current.map(panel => panel.id === panelId ? { ...panel, [kind]: value, ...(kind==='caption'?{captionEdited:true}:{}), ...(kind === 'sfx' ? { sfxDisabled: false } : {}) } : panel))
+    setPanels(current => current.map(panel => panel.id === panelId ? editLine(panel,kind,value) : panel))
   }
   const applyMotionRecommendations = () => {
     setPanels(current => current.map((panel, index) => {
@@ -775,7 +781,7 @@ export default function Home() {
     }))
     toast.success('已按每格动作、环境与情绪重新应用动态推荐')
   }
-  const updatePanel = (key: 'caption' | 'dialogue' | 'sfx' | 'ambience', value: string) => setPanels(current => current.map((panel, index) => index === selected ? { ...panel, [key]: value, ...(key==='caption'?{captionEdited:true}:{}) } : panel))
+  const updatePanel = (key: 'caption' | 'dialogue' | 'sfx' | 'ambience', value: string) => setPanels(current => current.map((panel, index) => index === selected ? editLine(panel,key,value) : panel))
   const patchSelected = (patch: Partial<ComicPanel>) => setPanels(current => current.map((panel, index) => index === selected ? { ...panel, ...patch } : panel))
   const changeLayout = (layout: NonNullable<ComicPanel['layout']>) => {
     setPanels(current => {
@@ -789,6 +795,18 @@ export default function Home() {
     })
   }
   const moveOverlay = (panelId: string, kind: OverlayKind, point: { x: number, y: number }) => setPanels(current => current.map(panel => panel.id === panelId ? { ...panel, overlayPositions: { ...panel.overlayPositions, [kind]: point } } : panel))
+  const reframe=(index:number)=>{
+    if(!lastFile.current){reattach.current?.click();return}
+    setSelected(index); setPanelOpen(false); setFraming(true)
+  }
+  const applyFrame=(patch:Partial<ComicPanel>)=>{
+    styledFrameCache.current.clear()
+    patchSelected({...patch,scene:'',action:'',expression:'',composition:'',evidence:'',beatSummary:'',narrativePurpose:'',
+      motionEnabled:selectedPanel.motionEnabled??true, motionSrc:mediaObjectUrl.current})
+    setFraming(false)
+    setLiveShare(false);setShareUrl('')
+    toast.success('已更新本格，原台词保留。请核对画面和台词是否对应。')
+  }
   const selectPanel = (index: number) => {
     setSelected(index); setPanelOpen(true); setDetailsOpen(false); setStyleOpen(false)
     requestAnimationFrame(() => document.querySelector(`[data-panel-id="${panels[index].id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
@@ -887,29 +905,37 @@ export default function Home() {
       {step>0 && <div className="sm-back"><button onClick={()=>step===2?setStep(3):toStudio()}><ArrowLeft size={18}/>{step===2?'返回阅读':'返回创作台'}</button>
       {!lastFile.current && <button onClick={()=>reattach.current?.click()}>关联原视频，恢复 Live</button>}</div>}
       {step === 2 && <section className="storyboard-page canvas-workspace">
-        <header className="canvas-heading"><div><span>FINAL COMIC · LIVE EDIT</span><h1>{title}</h1><p>{pageCount(panels)} 页 · {panels.length} 格 · 点文字直接修改，格内切换静态／Live</p></div><button onClick={() => { setDetailsOpen(true); setPanelOpen(false); setStyleOpen(false) }}><Settings2 size={17} />故事</button></header>
+        <header className="canvas-heading"><div><span>FINAL COMIC · LIVE EDIT</span><h1>{title}</h1><p>{pageCount(panels)} 页 · {panels.length} 格 · 点画面编辑台词，点「选帧」重选截图</p></div><button onClick={() => { setDetailsOpen(true); setPanelOpen(false); setStyleOpen(false) }}><Settings2 size={17} />故事</button></header>
         <div className="canvas-tools"><button onClick={openStyle}><Brush size={16} /><span>换漫画画风</span><small>保留分镜文字</small></button><button onClick={applyMotionRecommendations}><Sparkles size={16} /><span>动态推荐</span><small>逐格重算</small></button>{failedRedrawCount > 0 && <button className="retry-redraw-action" onClick={() => void retryFailedRedraws()} disabled={busy}><RefreshCw size={16} /><span>重试未成功分镜</span><small>{failedRedrawCount} 格 · 成功格不重做</small></button>}</div>
         {error && <p className="inline-error" role="alert">{error}</p>}
-        <ComicStrip title={title} panels={panels} styleId={currentStyleId} editable selectedId={selectedPanel?.id} onSelect={selectPanel} onMoveOverlay={moveOverlay} onEditOverlay={openOverlayEditor} onToggleMotion={togglePanelMotion} onToggleSfx={togglePanelSfx} />
+        <ComicStrip title={title} panels={panels} styleId={currentStyleId} editable selectedId={selectedPanel?.id} onSelect={selectPanel} onReframe={reframe} onMoveOverlay={moveOverlay} onEditOverlay={openOverlayEditor} onToggleMotion={togglePanelMotion} onToggleSfx={togglePanelSfx} />
         <div className="step-actions canvas-actions"><button className="secondary-action" onClick={toStudio} disabled={busy}>重选视频</button><button className="primary-action" onClick={openReader} disabled={busy || !panels.length}>完成，阅读长漫 <ArrowRight size={18} /></button></div>
       </section>}
 
       {step === 3 && <section className="reading-page">
-        <div className="reading-heading"><p><Play size={14} /> {pageCount(panels)} 页 · {panels.length} 格</p><small>点击 Live 回放原片 · 编辑可修改对白与分镜</small></div>
+        <div className="reading-heading"><p><Play size={14} /> {pageCount(panels)} 页 · {panels.length} 格</p><small>{panels.some(p=>p.captionSource==='创作配文'||p.dialogueSource==='创作配文')?'创作配文 · 台词为拟写，可在编辑中修改': audioAnalysis.source==='asr'?'本机转写 · 请校对原句和气泡': '点画格回放 Live · 编辑可重选画面'}</small></div>
         <ComicStrip title={title} panels={panels} styleId={currentStyleId} readOnly/>
         <StoryEvidence panels={panels} audio={audioAnalysis}/>
         {saveStatus && <p className="render-note" role="status">{saveStatus}</p>}{error && <p className="inline-error" role="alert">{error}</p>}
         <details className="reading-meta"><summary>作品与处理说明</summary><p>{creationMode === 'redraw' ? failedRedrawCount > 0 ? `有 ${failedRedrawCount} 格尚未完成 AI 重绘，仅这些格子保留原片；重试时成功格不会重做。` : '画面依据原视频事实重绘为二维漫画，人物、动作、构图与环境保留事实依据。' : '画面经本地墨线、彩墨与网点处理，不调用图像生成模型。'} 对白、旁白和拟声词均为独立可编辑叙事层。</p></details>
         <div className="reading-actions">
           <button className="primary-action" disabled={saving} onClick={()=>isAuthenticated ? setPublishOpen(true) : setLoginOpen(true)}><Share2 size={17}/>分享网页</button>
-          <button disabled={saving} onClick={()=>setStep(2)}><PenLine size={17}/>编辑漫画</button>
+          <button disabled={saving} onClick={()=>{setShareUrl('');setStep(2)}}><PenLine size={17}/>编辑漫画</button>
           <button onClick={doExport} disabled={exporting}>{exporting ? <LoaderCircle className="spin" size={18} /> : <ArrowDownToLine size={18} />} 导出 JPG</button><button onClick={async()=>{if(await save())toast.success("已保存到我的作品")}} disabled={saving}><Save size={18} /> 保存作品</button><button onClick={openStyle} disabled={busy}><Brush size={18} /> 换风格</button>{failedRedrawCount > 0 && <button onClick={() => void retryFailedRedraws()} disabled={busy} aria-label={`重试未完成部分（${failedRedrawCount} 格）`}><RefreshCw size={18} /> 重试 {failedRedrawCount} 格</button>}<button disabled={saving} onClick={reset}><RefreshCw size={18} /> 新故事</button></div>
       </section>}
     </main>
 
     {overlayEditor && overlayEditPanel && <div className="overlay-editor-scrim" onClick={() => setOverlayEditor(null)}><section className="overlay-inline-editor" role="dialog" aria-modal="true" aria-label={`修改${overlayEditLabel}`} onClick={event => event.stopPropagation()}><header><b>修改{overlayEditLabel}</b><button onClick={() => setOverlayEditor(null)} aria-label="关闭文字编辑"><X size={18} /></button></header><label htmlFor="overlay-inline-input">{overlayEditLabel}<small>只改这一处；位置可在漫画上拖动</small></label><input id="overlay-inline-input" autoFocus value={overlayEditText} maxLength={overlayEditor.kind === 'caption' ? 28 : overlayEditor.kind === 'dialogue' ? 48 : 8} onChange={event => updateOverlayText(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setOverlayEditor(null) }} /><div><button className="text-delete" onClick={() => updateOverlayText('')}><Trash2 size={14} />清空</button><button className="primary-action" onClick={() => setOverlayEditor(null)}>完成</button></div></section></div>}
 
-    {step === 2 && panelOpen && selectedPanel && <div className="editor-scrim" onClick={event => event.target === event.currentTarget && setPanelOpen(false)}><section className="panel-editor" role="dialog" aria-modal="true" aria-label={`编辑第 ${selected + 1} 格`}><header><div><span>PANEL {String(selected + 1).padStart(2, '0')}</span><h2>这一格，怎么讲？</h2></div><button onClick={() => setPanelOpen(false)} aria-label="完成本格编辑"><X size={20} /></button></header><div className="panel-editor-grid"><div className="shot-editor"><div className="editable-text-field"><label htmlFor="panel-caption">旁白</label>{selectedPanel.caption && <button type="button" className="text-delete" aria-label="删除旁白" onClick={() => updatePanel('caption', '')}><Trash2 size={14} />删除</button>}<textarea id="panel-caption" aria-label="旁白" value={selectedPanel.caption} maxLength={28} onChange={e => updatePanel('caption', e.target.value)} placeholder="没有介绍就留空，让画面自己说话" /></div><div className="editable-text-field"><label htmlFor="panel-dialogue">人物对白</label>{selectedPanel.dialogue && <button type="button" className="text-delete" aria-label="删除对白" onClick={() => patchSelected({ dialogue: '', speaker: '', dialogueSource: '无' })}><Trash2 size={14} />删除</button>}<textarea id="panel-dialogue" aria-label="对白" value={selectedPanel.dialogue} maxLength={48} onChange={e => updatePanel('dialogue', e.target.value)} placeholder="没有人说话就留空；仅填写已确认对白" /></div><label className="dialogue-tail-control">说话人<input type="text" aria-label="说话人" maxLength={12} value={selectedPanel.speaker || ''} placeholder="可选" onChange={e=>patchSelected({speaker:e.target.value})}/></label><label className="dialogue-tail-control">气泡指向<select aria-label="气泡指向" value={selectedPanel.dialogueTail || 'auto'} onChange={e => patchSelected({ dialogueTail: e.target.value as ComicPanel['dialogueTail'] })}><option value="auto">自动指向主体</option><option value="left">← 指向左侧人物</option><option value="right">→ 指向右侧人物</option><option value="top">↑ 指向上方人物</option><option value="bottom">↓ 指向下方人物</option></select></label><div className="sound-fields"><label>环境声<input aria-label="背景拟声词" value={selectedPanel.ambience} maxLength={6} placeholder="沙沙、滴答" onChange={e => updatePanel('ambience', e.target.value)} /></label><label>大字拟声词<div className="sfx-input"><Volume2 size={18} /><input aria-label="拟声词" value={selectedPanel.sfx} maxLength={8} onChange={e => updatePanel('sfx', e.target.value)} /></div></label></div></div><div className="panel-local-controls"><label>本地重新排布<select aria-label="漫画构图" value={selectedPanel.layout || 'full'} onChange={e => changeLayout(e.target.value as 'full' | 'half' | 'breakout')}><option value="full">通栏场景</option><option value="half">半栏细节（自动成对）</option><option value="breakout">跨页人物／关键动作</option></select></label><p>构图只在本机计算，不调用 AI。拖动长漫中的文字可避让主体；<button onClick={() => patchSelected({ overlayPositions: undefined })}>恢复自动避让</button></p><div className="motion-editor"><label><input type="checkbox" disabled={!selectedPanel.motionSrc} checked={!!selectedPanel.motionSrc && !!selectedPanel.motionEnabled} onChange={()=>togglePanelMotion(selectedPanel.id)}/> Live 原片回放</label><p>{selectedPanel.motionSrc?'本机预览使用原视频，发布时可选静音帧。':'请先关联原视频。'}</p></div></div></div><button className="primary-action panel-done" onClick={() => setPanelOpen(false)}>完成本格，继续看长漫 <Check size={17} /></button></section></div>}
+    {step===2 && framing && selectedPanel && lastFile.current && <Suspense fallback={<div className="sm-shade">正在打开取景器…</div>}>
+      <FrameStudio key={selectedPanel.id} file={lastFile.current} panel={selectedPanel} index={selected} styleId={style} onApply={applyFrame} onClose={()=>setFraming(false)}/>
+    </Suspense>}
+    {step === 2 && panelOpen && selectedPanel && <div className="editor-scrim" onClick={event => event.target === event.currentTarget && setPanelOpen(false)}><section className="panel-editor" role="dialog" aria-modal="true" aria-label={`编辑第 ${selected + 1} 格`}><header><div><span>PANEL {String(selected + 1).padStart(2, '0')}</span><h2>这一格，怎么讲？</h2></div><button onClick={() => setPanelOpen(false)} aria-label="完成本格编辑"><X size={20} /></button></header><button className="frame-launch" onClick={()=>reframe(selected)}>
+        <img src={selectedPanel.styledImage||selectedPanel.image} alt=""/><span><b>{lastFile.current?'重选画面与裁剪':'关联原视频后选帧'}</b><small>{selectedPanel.time.toFixed(2)} 秒 · 拖动时间轴，放大或调亮</small></span><Clapperboard size={18}/>
+      </button><div className="panel-editor-grid"><div className="shot-editor"><div className="editable-text-field"><label htmlFor="panel-caption">旁白</label>{selectedPanel.caption && <button type="button" className="text-delete" aria-label="删除旁白" onClick={() => updatePanel('caption', '')}><Trash2 size={14} />删除</button>}<textarea id="panel-caption" aria-label="旁白" value={selectedPanel.caption} maxLength={28} onChange={e => updatePanel('caption', e.target.value)} placeholder="没有介绍就留空，让画面自己说话" /></div><div className="editable-text-field"><label htmlFor="panel-dialogue">人物对白</label>{selectedPanel.dialogue && <button type="button" className="text-delete" aria-label="删除对白" onClick={() => updatePanel('dialogue','')}><Trash2 size={14} />删除</button>}<textarea id="panel-dialogue" aria-label="对白" value={selectedPanel.dialogue} maxLength={48} onChange={e => updatePanel('dialogue', e.target.value)} placeholder="输入台词，气泡会自动排版" /></div><label className="dialogue-tail-control">说话人<input type="text" aria-label="说话人" maxLength={12} value={selectedPanel.speaker || ''} placeholder="可选" onChange={e=>patchSelected({speaker:e.target.value})}/></label><label className="dialogue-tail-control">气泡指向<select aria-label="气泡指向" value={selectedPanel.dialogueTail || 'auto'} onChange={e => patchSelected({ dialogueTail: e.target.value as ComicPanel['dialogueTail'] })}><option value="auto">自动指向主体</option><option value="left">← 指向左侧人物</option><option value="right">→ 指向右侧人物</option><option value="top">↑ 指向上方人物</option><option value="bottom">↓ 指向下方人物</option></select></label><div className="sound-fields"><label>环境声<input aria-label="背景拟声词" value={selectedPanel.ambience} maxLength={6} placeholder="沙沙、滴答" onChange={e => updatePanel('ambience', e.target.value)} /></label><label>大字拟声词<div className="sfx-input"><Volume2 size={18} /><input aria-label="拟声词" value={selectedPanel.sfx} maxLength={8} onChange={e => updatePanel('sfx', e.target.value)} /></div></label></div>
+        <div className="sfx-palette" aria-label="常用拟声词">{['咔嚓','哗啦','叮！','砰！','扑通','唰——','沙沙','喵～'].map(word=>
+          <button key={word} aria-pressed={selectedPanel.sfx===word&&!selectedPanel.sfxDisabled} onClick={()=>updatePanel('sfx',word)}>{word}</button>)}
+          <button onClick={()=>updatePanel('sfx','')}>清除</button></div></div><div className="panel-local-controls"><label>本地重新排布<select aria-label="漫画构图" value={selectedPanel.layout || 'full'} onChange={e => changeLayout(e.target.value as 'full' | 'half' | 'breakout')}><option value="full">通栏场景</option><option value="half">半栏细节（自动成对）</option><option value="breakout">跨页人物／关键动作</option></select></label><p>构图只在本机计算，不调用 AI。拖动长漫中的文字可避让主体；<button onClick={() => patchSelected({ overlayPositions: undefined })}>恢复自动避让</button></p><div className="motion-editor"><label><input type="checkbox" disabled={!selectedPanel.motionSrc} checked={!!selectedPanel.motionSrc && !!selectedPanel.motionEnabled} onChange={()=>togglePanelMotion(selectedPanel.id)}/> Live 原片回放</label><p>{selectedPanel.motionSrc?'本机预览使用原视频，发布时可选静音帧。':'请先关联原视频。'}</p></div></div></div><button className="primary-action panel-done" onClick={() => setPanelOpen(false)}>完成本格，继续看长漫 <Check size={17} /></button></section></div>}
 
     {step === 2 && detailsOpen && <div className="editor-scrim" onClick={event => event.target === event.currentTarget && setDetailsOpen(false)}><section className="panel-editor compact-sheet" role="dialog" aria-modal="true" aria-label="故事信息"><header><div><span>STORY NOTES</span><h2>标题与理解依据</h2></div><button onClick={() => setDetailsOpen(false)} aria-label="关闭故事信息"><X size={20} /></button></header><div className="script-summary"><label htmlFor="manga-title">漫画标题</label><input id="manga-title" value={title} maxLength={24} onChange={e => setTitle(e.target.value)} onBlur={()=>{if(!title.trim())setTitle('我的漫画')}} />{centralIdea && <div className="central-idea"><span>全片主干</span><p>{centralIdea}</p>{storyBeats.length > 0 && <ol>{storyBeats.map(beat => <li key={beat.id}><b>{beat.narrativePurpose}</b>{beat.summary}</li>)}</ol>}</div>}<label htmlFor="manga-hint">故事梗概</label><textarea id="manga-hint" value={hint} maxLength={500} onChange={e => setHint(e.target.value)} /><p className="dialogue-source">{fileName} · {duration.toFixed(1)} 秒 · 本段最多 {pageBudget(duration)} 页。{analysisModel ? `${analysisModel} 已联合理解画面与语言。` : ''}<br />解说用于叙事，人物直接说话才进入对白气泡。</p>{audioAnalysis.transcript && <details className="transcript-review"><summary>核对本机语音转写（{audioAnalysis.transcript.length} 字）</summary><p>{audioAnalysis.transcript}</p></details>}</div>{cost && <div className="usage-receipt"><div><span>本次画面理解</span><b>{cost.credits} 积分 <small>约 ¥{cost.rmb.toFixed(4)}</small></b></div><dl><div><dt>输入 Token</dt><dd>{cost.inputTokens.toLocaleString()}</dd></div><div><dt>输出 Token</dt><dd>{cost.outputTokens.toLocaleString()}</dd></div></dl><p>K3.1 Pro 标准版估算：输入 ¥13 / MTok，输出 ¥68 / MTok。仅计入本次理解，重绘按格单独计量。</p></div>}</section></div>}
 
@@ -921,7 +947,7 @@ export default function Home() {
         <div className="setting-section">
           <div className="style-mode-cards" role="tablist" aria-label="画面处理大类">
             <button role="tab" aria-selected={draftMode === 'faithful'} className={draftMode === 'faithful' ? 'selected' : ''} onClick={() => setDraftMode('faithful')}><Brush size={21} /><span><small>本地处理 · 不调用 AI</small><b>本地漫画化</b><em>强化墨线、色块与网点，保留原片构图</em></span></button>
-            <button role="tab" aria-selected={draftMode === 'redraw'} className={draftMode === 'redraw' ? 'selected' : ''} onClick={() => setDraftMode('redraw')}><Sparkles size={21} /><span><small>云端 AI · 每格 {rate} 积分</small><b>AI 整格重绘</b><em>逐格生成漫画画面，不是套用影视滤镜</em></span></button>
+            <button role="tab" aria-selected={draftMode === 'redraw'} className={draftMode === 'redraw' ? 'selected' : ''} disabled={!capabilities.redraw} onClick={() => setDraftMode('redraw')}><Sparkles size={21} /><span><small>云端 AI · 每格 {rate} 积分</small><b>AI 整格重绘</b><em>逐格生成漫画画面，不是套用影视滤镜</em></span></button>
           </div>
           <div className={`style-all-groups style-all-groups--${draftMode}`} aria-label={`${draftMode === 'faithful' ? '本地漫画化' : 'AI 整格重绘'}风格横向预览`}>
             <section><h3>{draftMode === 'faithful' ? '选择漫画效果' : '选择 AI 漫画风格'}<span>{draftMode === 'faithful' ? `${STYLES.length} 种 · 真实处理预览` : `${AI_STYLES.length} 种 · AI 效果示意`}</span></h3>
@@ -950,10 +976,16 @@ export default function Home() {
       <label>漫画画风<StyleSelect mode={creationMode} style={style} aiStyle={aiStyle} change={commitStyleChoice}/></label>
       {creationMode==='faithful' && capabilities.ai && <label><input type="checkbox" checked={aiStory} onChange={e=>setAiStory(e.target.checked)}/> 用 AI 理解故事并编排分镜（按量计费）</label>}
       {paid && <label>剧情提示<input maxLength={500} value={hint} type="text" onChange={e=>setHint(e.target.value)} placeholder="可选，帮助确认人物关系和场景"/></label>}
-      {!subtitles && capabilities.asr && <label>视频语音<select value={speech?speechLanguage:'off'} onChange={e=>{const val=e.target.value;setSpeech(val!=='off');if(val==='zh'||val==='en')setSpeechLanguage(val)}}><option value="zh">普通话 · 本机识别</option><option value="en">英语 · 本机识别</option><option value="off">跳过语音识别</option></select></label>}
+      {creationMode==='faithful' && !aiStory && <>
+        {!subtitles && <label>无原句时<select aria-label="无原句时" value={voiceMode} onChange={e=>setVoiceMode(e.target.value as typeof voiceMode)}>
+          <option value="story">创作旁白和对白</option><option value="caption">只配旁白</option><option value="source">留白，自己写</option>
+        </select></label>}
+        <label><input type="checkbox" checked={soundWords} onChange={e=>setSoundWords(e.target.checked)}/>按画面节奏添加拟声词</label>
+      </>}
+      {!subtitles && capabilities.asr && <label>视频语音<select value={speech?speechLanguage:'off'} onChange={e=>{const val=e.target.value;setSpeech(val!=='off');if(val==='zh'||val==='en')setSpeechLanguage(val)}}><option value="zh">普通话 · 本机识别</option>{!capabilities.zhLocal && <option value="en">英语 · 本机识别</option>}<option value="off">跳过语音识别</option></select></label>}
       {subtitles ? <button className="sm-link" onClick={()=>setSubtitles(undefined)}>已导入 {subtitles.segments.length} 条字幕 · 移除</button> :
       <label className="sm-file">导入字幕（可选）<input type="file" accept=".srt,.vtt" onChange={e=>{importText(e.target.files?.[0]);e.target.value=''}}/></label>}
-      <p>{subtitles ? '将按字幕时间匹配画面与台词。' : capabilities.asr ? '支持 UTF-8 的 SRT / VTT。首次使用语音识别需下载模型。' : '本站暂未启用语音识别。可导入 UTF-8 的 SRT / VTT 字幕，或生成后手动添加对白。'}</p>
+      <p>{subtitles ? '将按时间匹配字幕。可用「小雨：你来啦」标记对白，「旁白：」标记解说。' : capabilities.asr ? capabilities.zhLocal?'普通话在浏览器识别，首次约下载 60 MB。也可导入 SRT / VTT，标注「人名：对白」。':'支持 UTF-8 的 SRT / VTT。首次使用语音识别需下载模型。' : '本站暂未启用语音识别。可导入 UTF-8 的 SRT / VTT 字幕，或生成后手动添加对白。'}</p>
       {blocked ? <div className="sm-notice">当前站点尚未接入此 AI 服务。<button onClick={()=>{commitStyleChoice('faithful',style,aiStyle);setAiStory(false)}}>切换免费本地漫画</button></div> :
         <div className="sm-notice">{paid ? '故事理解预冻结 100 积分，按实际 Token 结算。'+(creationMode==='redraw'?'重绘每成功一格另收 '+rate+' 积分。':'')+'当前余额 '+wallet+'。' : '免费生成 · 不扣积分'}</div>}
       <p>{isAuthenticated?'保存分镜原图、漫画图与文字到个人作品。':'游客作品仅保存在本机。'}{paid?'候选帧和转写文字会发送至模型。':''}原视频和音轨不上传。</p>

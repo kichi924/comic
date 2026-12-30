@@ -9,7 +9,7 @@ function timecode(time: number) {
 }
 
 function referencedCues(panel: ComicPanel) {
-  const cues = [panel.caption.trim() ? panel.captionTranscriptIndex : null, panel.dialogue.trim() ? panel.dialogueTranscriptIndex : null]
+  const cues = [panel.caption.trim() ? panel.captionTranscriptIndex : null, panel.dialogue.trim() ? panel.dialogueTranscriptIndex : null, panel.sfx?.trim()&&!panel.sfxDisabled ? panel.sfxTranscriptIndex : null]
   return [...new Set(cues.filter((index): index is number => Boolean(index)))].sort((a, b) => a - b)
 }
 
@@ -32,6 +32,8 @@ export function StoryEvidence({ panels, audio }: { panels: ComicPanel[], audio?:
       <p>{hasEvidence ? 'AI 按时间核对画面和台词，人物与动作仍可能认错。' : '本地按清晰度和画面变化选帧。字幕标有“人名：台词”时生成对白，其他原句默认作旁白。'}
         {hasSegments && ` 本次采用 ${used.size} / ${audio!.segments.length} 条${source}。`}
         {audio?.status === 'unavailable' && ' 本机语音识别不可用，已改用画面。'}
+        {audio?.source==='asr' && ' 转写按句式区分对白与旁白，未识别说话人。'}
+        {panels.some(p=>p.captionSource==='创作配文'||p.dialogueSource==='创作配文') && ' 创作配文按画面节奏拟写，不代表人物原话。'}
         可在「编辑漫画」里校对台词与气泡指向。
       </p>
       <ol>
@@ -44,8 +46,9 @@ export function StoryEvidence({ panels, audio }: { panels: ComicPanel[], audio?:
               {panel.beatSummary && <strong>{panel.beatSummary}</strong>}
               {(panel.evidence || panel.action) && <div>画面&#x3000;{panel.evidence || panel.action}</div>}
               {panel.caption && <div>旁白&#x3000;{panel.caption} <small>{panel.captionSource !== '无' && panel.captionSource}</small></div>}
-              {panel.dialogue && <div>对白&#x3000;{panel.speaker && `${panel.speaker} · `}{panel.dialogue} <small>{panel.dialogueSource === '画面字幕' || panel.dialogueSource === '导入字幕'
+              {panel.dialogue && <div>对白&#x3000;{panel.speaker && `${panel.speaker} · `}{panel.dialogue} <small>{panel.dialogueSource && panel.dialogueSource !== '无'
                   ? panel.dialogueSource : panel.dialogueTranscriptIndex && (hasSegments ? source : '原句摘录')}</small></div>}
+              {panel.sfx && !panel.sfxDisabled && <div>拟声词&#x3000;{panel.sfx} <small>{panel.sfxTranscriptIndex?'导入字幕':'漫画音效'}</small></div>}
               {cueIndexes.map(cueIndex => {
                 const cue = audio?.segments[cueIndex - 1]
                 return cue ? <small key={cueIndex}>原句 T{cueIndex}&#x3000;{timecode(cue.start)} – {timecode(cue.end)}&#x3000;{cue.text}</small> : null

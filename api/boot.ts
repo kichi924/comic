@@ -115,7 +115,8 @@ app.get("/api/capabilities", c => {
   return c.json({
     ai,
     redraw: Boolean(ai && process.env.KIMI_STORAGE_RESOURCE_ID && !process.env.COMIC_MEDIA_DIR),
-    asr: process.env.ASR_ENABLED !== "false",
+    asr: process.env.ASR_ZH_LOCAL === "true" || process.env.ASR_ENABLED !== "false",
+    zhLocal: process.env.ASR_ZH_LOCAL === "true",
     privatePreview: process.env.PRIVATE_PREVIEW === "true",
   });
 });

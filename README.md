@@ -1,5 +1,6 @@
-# 生漫 v79 · 视频转漫画网站
+# 生漫 v80 · 视频转漫画网站
 
+[v80 画风、语音和选帧说明](docs/V80.md) · 云预览构建前执行 `sh scripts/prepare-zh-asr.sh`。旧版指南中的语音限制以 v80 为准。
 从一段日常短视频生成能读、能改、能回放的分镜漫画。访客可先试《雨夜来信》，也可以选择本地画风并导入字幕。登录后可以保存、发布、管理分享、兑换 Plus。当前交付适合受控内测。真实 AI 服务、内容治理、域名、真机验收与现金支付边界见 [发布验收](docs/发布验收.md)。
 
 - [v79 网站换肤和个人云端预览](docs/网站皮肤与云端体验.md) · [晴日手记桌面](docs/previews/v79/journal-1440.png) · [手机](docs/previews/v79/journal-390.png) · [樱花粉](docs/previews/v79/blossom-390.png) · [管理后台](docs/previews/v79/admin.png)
