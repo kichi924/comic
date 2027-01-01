@@ -17,7 +17,7 @@ export function hasCompleteRedrawAsset(panel: RedrawPanelState, expected?: { sty
   )
 }
 
-/** 升级只影响未生成的格子。同作品、同风格、同原图且服务器确认完成的 v4 格不重新计费。 */
+/** 升级只影响未生成的格子。同作品、同风格、同原图且服务器确认完成的 v4、v5 格不重新计费。 */
 export function confirmedRedrawIds(
   source: Array<RedrawPanelState & { id: string }>,
   job: { result?: { creationMode?: string, aiStyle?: string, panels?: Array<RedrawPanelState & { id: string }> } },
@@ -32,7 +32,9 @@ export function confirmedRedrawIds(
     if (!checkpointIds.has(panel.id)) continue
     const server = stored.get(panel.id)
     if (!server || !server.imageKey || !server.styledImageKey || panel.imageKey !== server.imageKey || panel.styledImageKey !== server.styledImageKey) continue
-    const version = recipeVersion === 'manga-v5' && server.redrawRecipeVersion === 'manga-v4' ? 'manga-v4' : recipeVersion
+    const previous = server.redrawRecipeVersion
+    const version = (recipeVersion === 'manga-v6' && (previous === 'manga-v4' || previous === 'manga-v5')) ||
+      (recipeVersion === 'manga-v5' && previous === 'manga-v4') ? previous : recipeVersion
     if (hasCompleteRedrawAsset(panel, { style, recipeVersion: version }) && hasCompleteRedrawAsset(server, { style, recipeVersion: version })) done.add(panel.id)
   }
   return done

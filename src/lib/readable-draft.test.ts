@@ -103,3 +103,16 @@ describe('本机选格覆盖', () => {
     expect(times.at(-1)).toEqual(174)
   })
 })
+
+it('相同静止镜头插入带对白的精确帧后，不重复保留空镜头，也不挤进半栏', () => {
+  const frames = [0, 1, 1.8, 3, 4].map(t => frame(t))
+  frames.forEach(f => { Object.assign(f.metrics,{width:360,height:460,sceneChange:.35}) })
+  frames[2].metrics.sceneChange = .001
+  const initial = frames.filter(f => f.time!==1.8).map(frameToReadablePanel)
+  const audio = parseSubtitles('00:01.700 --> 00:01.900\n小夏：你拍到了吗？')
+  const panels = applyAudioToReadableDraft(initial,audio,frames,5)
+  expect(panels.map(p=>p.time)).toEqual([0,1.8,3,4])
+  expect(panels[1]).toMatchObject({layout:'full',dialogue:'你拍到了吗？'})
+  frames[2].metrics.motion=.2
+  expect(applyAudioToReadableDraft(initial,audio,frames,5)).toHaveLength(5)
+})

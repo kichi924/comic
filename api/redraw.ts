@@ -1,3 +1,4 @@
+import { reviewGeneratedPanel } from "./manga-review";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { storage } from "./lib/storage";
@@ -65,9 +66,10 @@ export function buildRedrawDescription(input: z.infer<typeof redrawInput>, ident
   const protectedBoxes = [describeProtectedBox('主体', input.subjectBox), describeProtectedBox('说话人物脸部', input.faceBox), describeProtectedBox('关键道具', input.keyObjectBox)].filter(Boolean).join('；')
   return [
     `【首要目标：非写实二维漫画重绘】把参考照片彻底重新绘制成二维漫画插画，这不是照片美化、影视调色、局部修饰或写实滤镜。必须重建全部视觉像素：清楚的漫画墨线、概括化造型、平涂或赛璐璐色块、最多三阶明暗、低纹理背景；去掉皮肤毛孔、摄影噪点、真实材质纹理和摄影景深。不得输出写实人物、照片感、电影截图、3D 塑料感或油画感。只转换视觉语言，不承担编剧、导演或补写剧情的任务。`,
+    "【先设计人物，再完成环境】第一张只取构图和动作。先用形状语言重建每个人的头骨外轮廓、下颌、额发、耳朵与颈肩比例。眼眶改为有粗细节奏的上睑与几何虹膜，按原视线、闭眼程度和情绪重新设计眼型；鼻梁与嘴唇用少量断线，颧骨、颈部用边界清晰的影形。头发拆成成组发束，手、衣物、鞋和远处人物也必须完整转绘。严禁保留原片脸型明暗或把漫画五官贴在真人头部。背景用同一套墨线、透视与色阶重画。",
     `【共享视觉母版】${directions[input.style]}整组${input.panelCount}格必须沿用同一套线条、上色、色板与光影语言；本格是第${input.panelIndex}格。无论选择哪一种风格，都必须先满足上述非写实二维漫画目标。`,
     focusDirection(input),
-    `【角色一致性锚点】${input.characters || "严格沿用参考图中的主体身份、发型与服装特征"}。${identityReferenceCount ? "除当格画面外，附加的是同作品固定的身份、发型与服饰参考；它们只约束角色一致性，绝不能把写实摄影材质带入结果。" : "原片未提供可确认的人脸参考，不得自行虚构人物锚点。"}同一角色跨格必须保持可辨认的身份、发型、服装款式与服装颜色，不交换角色特征，不随分镜改变年龄或服装；允许且必须将真实五官转化为漫画五官。只能绘制参考图和本格事实中已经出现的人物、动物与物品，不得增加任何新人物、旁观者、路人、替身或关键道具；人物数量、身份和关系不得改变。`,
+    `【角色一致性锚点】${input.characters || "严格沿用参考图中的主体身份、发型与服装特征"}。${identityReferenceCount ? "除当格画面外，附加的是同作品的二维角色设定草图，提取其漫画化的发束、五官结构和服饰轮廓，以上述画风重新完成线稿和上色；它们只约束角色一致性，绝不能把写实摄影材质带入结果。" : "原片未提供可确认的人脸参考，不得自行虚构人物锚点。"}同一角色跨格必须保持可辨认的身份、发型、服装款式与服装颜色，不交换角色特征，不随分镜改变年龄或服装；允许且必须将真实五官转化为漫画五官。只能绘制参考图和本格事实中已经出现的人物、动物与物品，不得增加任何新人物、旁观者、路人、替身或关键道具；人物数量、身份和关系不得改变。`,
     `【故事与环境】${input.scene}。整组环境氛围：${input.visualMood || "沿用参考画面的天气、时间和光线"}。`,
     `【构图与事实保留】只输出一个完整漫画画面，不是多格拼图。保留第一张参考图的人物数量、身份、姿势、动作进度、视线、主体位置、镜头景别、天气、背景和关键物品；不得强行把侧脸或背影转为正脸，不补画原图不可见的手指、肢体或物件。${input.shot}；${input.composition || "保持原图主体位置"}。在${input.bubbleSpace}尽量保留低细节区域，但不得为留白而移动或删除关键人物和物品。`,
     `【原片动作】${input.action}。${input.expression || "保持原图可观察表情，并转化为漫画表情"}。不得改变手部接触、人物关系或事件顺序，不新增反应和微表演。`,
@@ -218,6 +220,13 @@ export async function redrawPanel(input: z.infer<typeof redrawInput>, onPhase?: 
   if (!bytes.length || bytes.length > 12 * 1024 * 1024) throw new Error("生成画面为空或超过 12MB 安全上限");
   await emit({ stage: "download", status: "completed", durationMs: Date.now() - downloadStarted, detail: { bytes: bytes.length, contentType } });
   assertGeneratedImageContent(bytes, contentType);
+  await emit({ stage: "validated", status: "started" });
+  try {
+    await reviewGeneratedPanel(bytes, contentType, Boolean(input.faceBox));
+  } catch (error) {
+    await emit({ stage: "validated", status: "failed" });
+    throw error;
+  }
   await emit({ stage: "validated", status: "completed", durationMs: Date.now() - startedAt, detail: { bytes: bytes.length, contentType, requestedStyle: input.style, recipeVersion: input.recipeVersion, promptHash } });
   return `data:${contentType};base64,${bytes.toString("base64")}`;
 }

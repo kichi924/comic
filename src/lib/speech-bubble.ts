@@ -19,8 +19,8 @@ function safeTip(side: DialogueTailSide, point?: SpeechBubblePoint) {
   if (!point) return defaultTips[side]
   if (side === 'left') return { x: clamp(point.x, 2, 18), y: clamp(point.y, 82, 182) }
   if (side === 'right') return { x: clamp(point.x, 302, 318), y: clamp(point.y, 82, 182) }
-  if (side === 'top') return { x: clamp(point.x, 58, 172), y: clamp(point.y, 2, 18) }
-  return { x: clamp(point.x, 148, 262), y: clamp(point.y, 222, 238) }
+  if (side === 'top') return { x: clamp(point.x, 58, 262), y: clamp(point.y, 2, 18) }
+  return { x: clamp(point.x, 58, 262), y: clamp(point.y, 222, 238) }
 }
 
 /**
@@ -34,26 +34,26 @@ export function speechBubblePath(side: DialogueTailSide, point?: SpeechBubblePoi
   // Mirror the entire contour, including the tail, around the viewBox center.
   if (side === 'top' || side === 'bottom') {
     const p = (x: number, y: number) => pointAt(x, side === 'top' ? SPEECH_BUBBLE_HEIGHT - y : y)
-    const base = clamp(tip.x * .6 + 64, 98, 222)
+    const base = clamp(tip.x * .45 + 88, 112, 208)
     return [
       `M${p(160, 6)}`,
-      `C${p(283, 6)} ${p(312, 32)} ${p(312, 99)}`,
-      `C${p(312, 171)} ${p(281, 191)} ${p(base + 18, 193)}`,
+      `C${p(269, 6)} ${p(312, 37)} ${p(312, 99)}`,
+      `C${p(312, 165)} ${p(273, 188)} ${p(base + 18, 193)}`,
       `Q${p(base + 19, 212)} ${pointAt(tip.x, tip.y)}`,
       `Q${p(base - 9, 217)} ${p(base - 18, 193)}`,
-      `C${p(45, 191)} ${p(8, 171)} ${p(8, 99)}`,
-      `C${p(8, 32)} ${p(37, 6)} ${p(160, 6)} Z`,
+      `C${p(47, 188)} ${p(8, 165)} ${p(8, 99)}`,
+      `C${p(8, 37)} ${p(51, 6)} ${p(160, 6)} Z`,
     ].join(' ')
   }
   const p = (x: number, y: number) => pointAt(side === 'left' ? SPEECH_BUBBLE_WIDTH - x : x, y)
-  const base = clamp(tip.y * .6 + 48, 90, 150)
+  const base = clamp(tip.y * .38 + 74, 94, 146)
   return [
     `M${p(144, 6)}`,
-    `C${p(263, 6)} ${p(274, 42)} ${p(280, base - 18)}`,
-    `Q${p(294, base - 10)} ${pointAt(tip.x, tip.y)}`,
-    `Q${p(296, base + 18)} ${p(280, base + 18)}`,
-    `C${p(274, 198)} ${p(263, 234)} ${p(144, 234)}`,
-    `C${p(30, 234)} ${p(8, 205)} ${p(8, 120)}`,
-    `C${p(8, 35)} ${p(30, 6)} ${p(144, 6)} Z`,
+    `C${p(229, 6)} ${p(263, 33)} ${p(272, base - 18)}`,
+    `Q${p(284, base - 5)} ${pointAt(tip.x, tip.y)}`,
+    `Q${p(292, base + 18)} ${p(272, base + 18)}`,
+    `C${p(263, 201)} ${p(229, 234)} ${p(144, 234)}`,
+    `C${p(51, 234)} ${p(8, 198)} ${p(8, 120)}`,
+    `C${p(8, 42)} ${p(51, 6)} ${p(144, 6)} Z`,
   ].join(' ')
 }

@@ -1,3 +1,4 @@
+import type { SubjectBox } from '@/types'
 import { inkPixelsCooperatively } from './print-ink'
 export { inkPixels, LOCAL_STYLE_RECIPES } from './print-ink'
 import type { StyleId } from './styles'
@@ -60,7 +61,7 @@ export async function mapWithConcurrency<T, R>(items: T[], limit: number, worker
   return results
 }
 
-export async function stylizeFrame(src: string, style: StyleId, lineStrength?: number) {
+export async function stylizeFrame(src: string, style: StyleId, lineStrength?: number, onFace?: (box:SubjectBox)=>void) {
   if (!src) throw new Error('缺少原帧，无法进行本地漫画化')
   const image = await loadImage(src)
   const canvas = document.createElement('canvas')
@@ -72,8 +73,17 @@ export async function stylizeFrame(src: string, style: StyleId, lineStrength?: n
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const portrait = style === 'manga' ? await import('./manga-face') : null
+    const faces = portrait ? (await (await import('./face-landmarks')).detectFaces(canvas)).filter(face =>
+      Math.hypot((face[10].x-face[152].x)*canvas.width, (face[10].y-face[152].y)*canvas.height) >= 45) : []
+    const original = faces.length ? new ImageData(pixels.data.slice(),canvas.width,canvas.height) : undefined
     await inkPixelsCooperatively(pixels.data, canvas.width, canvas.height, style, lineStrength)
     ctx.putImageData(pixels, 0, 0)
+    if (portrait && original) {
+      portrait.drawFaces(ctx,faces,original)
+      const box=portrait.faceBounds(faces)
+      if(box) onFace?.(box)
+    }
     return await canvasToJpeg(canvas, .92)
   } finally {
     canvas.width = 1
@@ -88,25 +98,32 @@ export async function stylizeFramesDetailed(
   cache: Map<string, string>,
   concurrency = 2,
 ) {
-  const missing = frames.filter(frame => !cache.has(`${style}:${frame.id}`))
+  // A cached JPEG alone cannot restore the protected face coordinates.
+  const missing = frames.filter(frame => style==='manga' || !cache.has(`${style}:${frame.id}`))
   const failedIds: string[] = []
+  const faceBoxes = new Map<string, SubjectBox>()
+  // A missing model is a batch failure. Don't repeatedly download it for every frame.
+  let modelUnavailable=false
   await mapWithConcurrency(missing, concurrency, async frame => {
+    if(modelUnavailable) { failedIds.push(frame.id); return }
     const key = `${style}:${frame.id}`
     try {
-      const image = await stylizeFrame(frame.image, style)
+      const image = await stylizeFrame(frame.image, style, undefined, box=>faceBoxes.set(frame.id,box))
       cache.set(key, image)
       performance.mark('shengman-frame-styled')
     } catch {
+      if (style === 'manga') modelUnavailable=true
       // 单格失败仍保留原帧，但不缓存失败；全部失败必须明确报错，不能伪装成风格已生效。
       failedIds.push(frame.id)
     }
   })
+  if(style==='manga' && failedIds.length) throw new Error('人物漫画化未能完成。请检查浏览器是否支持 WebGL、模型能否加载或原帧是否可读，或换用其他画风。')
   if (missing.length > 0 && failedIds.length === missing.length) {
     throw new Error('本地漫画化未能读取有效原帧，请先恢复作品图片或重新选择原视频；未把原影视帧伪装成新风格')
   }
   return {
     images: new Map(frames.map(frame => [frame.id, cache.get(`${style}:${frame.id}`) || frame.image])),
-    failedIds,
+    failedIds, faceBoxes,
   }
 }
 

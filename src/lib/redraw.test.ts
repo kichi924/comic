@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { redrawInBackground, redrawTaskId, type RedrawInput } from './redraw'
 import { canReuseUnderstandingSubmission } from './understanding'
-import { authorizedRedrawPanelCount, needsUnderstandingBeforeRedrawRecovery, serverCreditBalance } from './redraw-state'
+import { confirmedRedrawIds, authorizedRedrawPanelCount, needsUnderstandingBeforeRedrawRecovery, serverCreditBalance } from './redraw-state'
 
 vi.mock('./error-report', () => ({ recordClientError: vi.fn() }))
 
@@ -32,7 +32,7 @@ describe('后台原片修饰', () => {
     expect(paths[2]).toBe(paths[1])
     expect(fetchMock.mock.calls.every(call => call[0] !== '/api/redraw-panel')).toBe(true)
     const submitted = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
-    expect(submitted.recipeVersion).toBe('manga-v5')
+    expect(submitted.recipeVersion).toBe('manga-v6')
   })
 
   it('后台明确失败时保留服务端错误，不反复提交扣费', async () => {
@@ -151,4 +151,12 @@ describe('v76 快照恢复与权威余额', () => {
     expect(() => serverCreditBalance({ balance: -1 })).toThrow('未提交任何付费重绘')
     expect(() => serverCreditBalance({ balance: 1.5 })).toThrow('未提交任何付费重绘')
   })
+})
+
+it.each(['manga-v4','manga-v5','manga-v6'])('已付费 %s 原图与成果一致时不重复扣费，换帧后不复用', version=>{
+  const panel={id:'a',image:'a',imageKey:'1',styledImage:'b',styledImageKey:'2',redrawStatus:'complete' as const,redrawStyle:'katsura',redrawRecipeVersion:version}
+  const job={result:{creationMode:'redraw',aiStyle:'katsura',panels:[panel]}}
+  const reuse=(source:typeof panel)=>confirmedRedrawIds([source],job,new Set(['a']),'katsura','manga-v6')
+  expect([...reuse(panel)]).toEqual(['a'])
+  expect(reuse({...panel,imageKey:'3'}).size).toBe(0)
 })

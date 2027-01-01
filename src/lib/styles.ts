@@ -9,9 +9,10 @@ export const AI_STYLES = [
   { id: AI_STYLE_IDS[5], name: '朱砂国漫', subtitle: '赤红墨色 · 海报张力', preview: 5, image: '/styles/ai-5.webp' },
 ] as const satisfies ReadonlyArray<{ id: AiStyleId, name: string, subtitle: string, preview: number, image?: string }>
 export type { AiStyleId } from '@contracts/comic-rules'
-export type StyleId = 'watercolor' | 'urban' | 'romance' | 'noir' | 'retro' | 'paper' | 'painted' | 'cityInk' | 'delicate' | 'inkColor'
+export type StyleId = 'manga' | 'watercolor' | 'urban' | 'romance' | 'noir' | 'retro' | 'paper' | 'painted' | 'cityInk' | 'delicate' | 'inkColor'
 
 export const STYLES: Array<{ id: StyleId, name: string, subtitle: string, colors: string[], group: '黑白写实' | '彩色绘制' }> = [
+  { id: 'manga', name: 'AI 日漫人物', subtitle: '本机 AI · 五官重绘 · 赛璐璐', colors: ['#352333','#fea595'], group: '彩色绘制' },
   { id: 'painted', name: '温暖手绘', subtitle: '柔彩 · 自然光 · 童话感', colors: ['#6e9b78', '#f2cf83'], group: '彩色绘制' },
   { id: 'delicate', name: '恋爱清绘', subtitle: '浅彩 · 清透 · 柔和肤色', colors: ['#e8b6b3', '#b7d5d1'], group: '彩色绘制' },
   { id: 'watercolor', name: '水彩剧场', subtitle: '淡彩 · 手绘 · 抒情', colors: ['#b8d8ba', '#f4d35e'], group: '彩色绘制' },

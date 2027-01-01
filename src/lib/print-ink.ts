@@ -14,6 +14,11 @@ type Brush = {
 
 // 每套明度阶梯都有独立的暗部、半影、中间色、亮部、留白，线色单独取第一档。
 export const LOCAL_STYLE_RECIPES: Record<StyleId, Brush> = {
+  manga: {
+    filter: 'none', levels: 5, mix: 1, line: 1.06, tone: 'none',
+    ramp: [0x21192e, 0x514265, 0xe4a495, 0xffdac0, 0xfffdf3],
+    chroma: 1.06, wet: .96, grain: 1,
+  },
   noir: {
     filter: 'none',
     levels: 5,
@@ -217,6 +222,7 @@ function* passes(data: Uint8ClampedArray, width: number, height: number, style: 
     if ((i & 131071) === 131071) yield
   }
   yield* wash(data, width, height, brush.wet)
+  if (style === 'manga') yield* wash(data, width, height, brush.wet)
   const hist = new Uint32Array(256)
   for (let i = 0; i < mono.length; i++) {
     const p = i * 4

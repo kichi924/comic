@@ -31,13 +31,30 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 // Matching the source ratio keeps the actual face at the coordinates used by the model.
 // AI redraws are generated on a 1152 × 864 canvas. Old projects may lack dimensions.
+function sourceRatio(panel: ComicPanel) {
+  const metrics = panel.metrics
+  if (panel.redrawStatus === 'complete' && panel.styledImage) return 4 / 3
+  return metrics?.width && metrics?.height ? metrics.width / metrics.height : 0
+}
+
 function frameSize(panel: ComicPanel) {
   const width = panel.layout === 'half' ? HALF_WIDTH : COMIC_EXPORT_CONTENT_WIDTH
-  const metrics = panel.metrics
-  const ratio = panel.redrawStatus === 'complete' && panel.styledImage
-    ? 4 / 3
-    : metrics?.width && metrics?.height ? metrics.width / metrics.height : 0
+  const ratio = sourceRatio(panel)
   return { width, height: ratio > 0 ? Math.round(width / clamp(ratio, .45, 2.5)) : panelHeight(panel.layout, width) }
+}
+
+// Extremely narrow or panoramic videos use object-fit:contain to cap page
+// length. Transform detection boxes to that same centered image rectangle.
+function panelCoordinates(panel: ComicPanel, frame: Size) {
+  const ratio = sourceRatio(panel)
+  if (ratio <= 0 || (ratio >= .45 && ratio <= 2.5)) return panel
+  const sx = Math.min(1, ratio * frame.height / frame.width)
+  const sy = Math.min(1, frame.width / (ratio * frame.height))
+  const fit = (box: SubjectBox | null = null) => box && ({
+    x: 50 + (box.x - 50) * sx, y: 50 + (box.y - 50) * sy,
+    width: box.width * sx, height: box.height * sy,
+  })
+  return { ...panel, subjectBox: fit(panel.subjectBox), faceBox: fit(panel.faceBox), keyObjectBox: fit(panel.keyObjectBox) }
 }
 
 export function sfxFontSize(panel: ComicPanel) {
@@ -102,35 +119,48 @@ const textWidth = (run: TextRun) => Array.from(run.text).length * run.fontSize
 export const lineHeight = (run: TextRun) => Math.ceil(run.fontSize * 1.24)
 const textHeight = (lines: TextRun[]) => lines.reduce((sum, run) => sum + lineHeight(run), 0)
 
-function measure(panel: ComicPanel, kind: OverlayKind, frame: Size): LetterBox {
+// Offer the layout engine several measured shapes. A short, two-line balloon fits
+// beside a head where a long single line would push the entire quote off the image.
+function letteringShapes(panel: ComicPanel, kind: OverlayKind, frame: Size): LetterBox[] {
   const half = panel.layout === 'half'
   const text = panel[kind].trim()
+  const count = Array.from(text).length
   const maxWidth = frame.width - 2 * INSET
   if (kind === 'sfx' || kind === 'ambience') {
     const fontSize = kind === 'sfx' ? sfxFontSize(panel) : 41
-    const line = { text, fontSize }
-    // Include the slanted lettering, keyline and shadow in its collision box.
-    const width = Math.min(maxWidth, Math.ceil(textWidth(line) + fontSize * .5))
-    return { width, height: Math.ceil(fontSize * 1.45 + width * .13), lines: [line] }
+    const lines = wrap(text, kind === 'sfx' ? Math.max(count, 2) : half ? 9 : 18).map(text => ({ text, fontSize }))
+    const width = Math.min(maxWidth, Math.ceil(Math.max(0, ...lines.map(textWidth)) + fontSize * .5))
+    return [{ width, height: Math.ceil(textHeight(lines) + fontSize * .21 + width * .13), lines }]
   }
-  if (kind === 'caption') {
-    const fontSize = half ? 41 : 44
-    const lines = wrap(text, half ? 9 : 15).map(text => ({ text, fontSize }))
-    return { width: Math.min(maxWidth, Math.max(...lines.map(textWidth)) + 56), height: textHeight(lines) + 28, lines }
+  const shapes: LetterBox[] = []
+  const seen = new Set<string>()
+  const caption = kind === 'caption'
+  const natural = caption ? half ? 41 : 44 : half ? 46 : 50
+  const compact = caption ? 39 : 42
+  for (const fontSize of [natural, compact]) {
+    // Shared center-safe rectangle for both the horizontal and vertical tail paths.
+    const safeWidth = caption ? maxWidth - 56 : (maxWidth - 12) * .65
+    const limit = Math.floor(safeWidth / fontSize)
+    const preferred = caption ? 15 : count <= 6 ? 6 : count <= 12 ? Math.ceil(count / 2) : 8
+    for (const columns of [preferred, limit, 10, 8, 6, 5, 4, 3, 2]) {
+      const length = Math.min(limit, columns)
+      const lines: TextRun[] = []
+      if (!caption && panel.speaker) {
+        const speakerWidth = Math.floor(Math.min(safeWidth, Math.max(108, length * fontSize)) / 36)
+        lines.push(...wrap(panel.speaker, speakerWidth).map(text => ({ text, fontSize: 36, speaker: true })))
+      }
+      lines.push(...wrap(text, length).map(text => ({ text, fontSize })))
+      const longest = Math.max(0, ...lines.map(textWidth))
+      const width = caption ? longest + 56 : Math.max(152, Math.ceil(longest / .65) + 12)
+      const height = caption ? textHeight(lines) + 28 : Math.max(136, Math.ceil(textHeight(lines) / .6) + 14)
+      const key = width + 'x' + height
+      if (!seen.has(key)) { shapes.push({ width, height, lines }); seen.add(key) }
+    }
   }
-  const fontSize = half ? 44 : 50
-  const lines: TextRun[] = [
-    ...wrap(panel.speaker || '', half ? 8 : 13).map(text => ({ text, fontSize: 34, speaker: true })),
-    ...wrap(text, half ? 6 : 10).map(text => ({ text, fontSize })),
-  ]
-  return {
-    width: Math.min(maxWidth, Math.max(260, Math.ceil(Math.max(...lines.map(textWidth)) / .66) + 24)),
-    height: Math.max(165, Math.ceil(textHeight(lines) / .60) + 40),
-    lines,
-  }
+  return shapes
 }
 
-export function dialogueBubbleGeometry(panel: ComicPanel, bubble: Point, frame = frameSize(panel), size: Size = measure(panel, 'dialogue', frame)) {
+export function dialogueBubbleGeometry(panel: ComicPanel, bubble: Point, frame = frameSize(panel), size: Size = letteringShapes(panel, 'dialogue', frame)[0]) {
   const width = size.width * 100 / frame.width
   const height = size.height * 100 / frame.height
   const side = dialogueTailSide(panel, bubble)
@@ -155,15 +185,31 @@ export function letteringLines(item: Lettering) {
   })
 }
 
-function protectedAreas(panel: ComicPanel, frame: Size): Rect[] {
-  const boxes = [panel.faceBox, panel.keyObjectBox, panel.subjectBox]
+function protectedAreas(panel: ComicPanel, frame: Size) {
+  const project = (box: SubjectBox): Rect => ({
+    x: box.x * frame.width / 100, y: box.y * frame.height / 100,
+    width: box.width * frame.width / 100, height: box.height * frame.height / 100,
+  })
+  const critical = [panel.faceBox, panel.keyObjectBox]
     .filter((box): box is SubjectBox => Boolean(box && box.width > 0 && box.height > 0))
-  // Old drafts with no subject detection keep a clear reading area at the center.
-  if (!boxes.length) boxes.push({ x: 15, y: 21, width: 70, height: 58 })
-  return boxes.map(box => ({
-    x: box.x / 100 * frame.width, y: box.y / 100 * frame.height,
-    width: box.width / 100 * frame.width, height: box.height / 100 * frame.height,
-  }))
+    .map(project)
+  const subject = panel.subjectBox ?? (critical.length ? null : { x: 15, y: 21, width: 70, height: 58 })
+  if (!subject) return [critical]
+  const body = project(subject)
+  // The local edge-density estimate often includes most of the scenery. Try
+  // reflowing first. Only broad boxes may share their periphery with lettering.
+  // Never relax the detected face, key prop or the center of the subject.
+  if (subject.width * subject.height < 2000) return [[...critical, body]]
+  // Bright scenery can dominate the edge estimate even when the dark figures
+  // are directly below it. Leave this central column clear on unlabelled shots.
+  if (!critical.length) critical.push(project({ x: 38, y: 34, width: 24, height: 54 }))
+  const width = Math.min(40, subject.width * .66)
+  const height = Math.min(38, subject.height * .58)
+  const core = project({
+    x: subject.x + (subject.width - width) / 2, y: subject.y + (subject.height - height) / 2,
+    width, height,
+  })
+  return [[...critical, body], [...critical, core]]
 }
 
 function intersects(a: Rect, b: Rect) {
@@ -203,9 +249,11 @@ function center(rect: Rect, frame: Size) {
   return { x: (rect.x + rect.width / 2) / frame.width * 100, y: (rect.y + rect.height / 2) / frame.height * 100 }
 }
 
-export function layoutPanel(panel: ComicPanel, index = 0): PanelLayout {
-  const frame = frameSize(panel)
-  const occupied = protectedAreas(panel, frame)
+export function layoutPanel(input: ComicPanel, index = 0): PanelLayout {
+  const frame = frameSize(input)
+  const panel = panelCoordinates(input, frame)
+  const zones = protectedAreas(panel, frame)
+  const occupied: Rect[] = []
   const lettering: Lettering[] = []
   let height = frame.height
   const speaker = panel.faceBox || panel.subjectBox
@@ -220,15 +268,40 @@ export function layoutPanel(panel: ComicPanel, index = 0): PanelLayout {
   kinds.sort((a, b) => Number(!!panel.overlayPositions?.[b]) - Number(!!panel.overlayPositions?.[a]))
   for (const kind of kinds) {
     if (!panel[kind]?.trim() || (kind === 'sfx' && panel.sfxDisabled)) continue
-    const size = measure(panel, kind, frame)
-    const preferred = panel.overlayPositions?.[kind] || anchors[kind]
-    const fitted = place(frame, size, occupied, preferred)
-    // No safe space? Extend the paper below the frame. This works for half panels too.
-    const rect = fitted || { x: (frame.width - size.width) / 2, y: height + 18, width: size.width, height: size.height }
-    if (fitted) occupied.push(rect)
-    else height = rect.y + rect.height + 4
+    const shapes = letteringShapes(panel, kind, frame)
+    const manual = panel.overlayPositions?.[kind]
+    const preferred = manual || anchors[kind]
+    let best: { rect: Rect, size: LetterBox, score: number } | undefined
+    for (const [tier, zone] of zones.entries()) {
+      const obstacles = [...occupied, ...zone]
+      for (const [rank, size] of shapes.entries()) {
+        const rect = place(frame, size, obstacles, preferred)
+        if (!rect) continue
+        const point = center(rect, frame)
+        const distance = Math.hypot(point.x - preferred.x, point.y - preferred.y)
+        const last = size.lines.at(-1)?.text ?? ''
+        const orphan = size.lines.length > 1 && size.lines.some((r,i) => i < size.lines.length-1 && !r.speaker)
+          && Array.from(last.replace(/[，。！？…,.!?]/g,'')).length <= 1
+        const score = distance + rank * (manual ? .15 : 3) + tier * (manual ? 1 : 36) + (orphan && !manual ? 20 : 0)
+        if (!best || score < best.score) best = { rect, size, score }
+      }
+      if (best && best.score <= (manual ? 1 : 36)) break
+    }
+    // A full-bleed face or very long transcript may leave no safe rectangle.
+    // Continue the framed background with screentone, keeping the source at its
+    // true aspect ratio and the quote intact. Pack short notes side by side.
+    const size = best?.size || shapes.reduce((a, b) => a.height <= b.height ? a : b)
+    let rect = best?.rect
+    if (!rect) {
+      const extension = { width: frame.width, height: height + size.height + INSET * 2 }
+      const image = { x: 0, y: 0, ...frame }
+      rect = place(extension, size, [image, ...occupied], { x: preferred.x, y: 0 })
+        ?? { x: INSET, y: height + INSET, width: size.width, height: size.height }
+      height = Math.max(height, rect.y + rect.height + INSET)
+    }
+    occupied.push(rect)
     const bubble = kind === 'dialogue' ? dialogueBubbleGeometry(panel, center(rect, frame), frame, size) : undefined
-    lettering.push({ kind, ...size, rect, outside: !fitted, bubble })
+    lettering.push({ kind, ...size, rect, outside: !best, bubble })
   }
   return { frame, height, lettering }
 }
@@ -243,9 +316,10 @@ export function captionOutside(panel: ComicPanel) {
 }
 
 export function exportCaptionBand(panel: ComicPanel, width: number) {
-  const { frame, lettering } = layoutPanel(panel)
-  const band = lettering.find(item => item.kind === 'caption' && item.outside)
-  return band ? (band.height + 22) * width / frame.width : 0
+  const { frame, height, lettering } = layoutPanel(panel)
+  return lettering.some(item => item.kind === 'caption' && item.outside)
+    ? (height - frame.height) * width / frame.width
+    : 0
 }
 
 type PositionedPanel = { panel: ComicPanel, index: number, layout: PanelLayout }

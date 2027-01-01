@@ -30,5 +30,5 @@ export function readStyleChoice(): StyleChoice {
     const saved = JSON.parse(localStorage.getItem(STYLE_CHOICE_KEY) || 'null')
     if (saved?.selected && (saved.creationMode === 'faithful' || saved.creationMode === 'redraw')) return saved
   } catch { /* 无存储权限时仍可在本次会话选择 */ }
-  return { selected: false, creationMode: 'faithful', style: 'painted', aiStyle: 'ghibli' }
+  return { selected: false, creationMode: 'faithful', style: 'manga', aiStyle: 'ghibli' }
 }

@@ -47,10 +47,59 @@ describe('网页与 JPG 使用相同的画面、文字坐标和换行', () => {
       }
     }
   })
-  it('近景无空位时四种文字全部移到画外，对白尖尾朝上', () => {
-    const panel = { ...original, subjectBox: { x: 0, y: 0, width: 100, height: 100 } }
+  it.each([
+    { layout: 'full', width: 1920, height: 1080 },
+    { layout: 'half', width: 1080, height: 1920 },
+    { layout: 'breakout', width: 1152, height: 864 },
+  ] as const)('$layout 宽泛细节框内仍能排入对白、旁白、拟声和环境声，保留主体中心', ({ layout, width, height }) => {
+    const panel = {
+      ...original, layout, metrics: { width, height },
+      caption: '那天，雨还没停。', dialogue: '刚才那一幕呢？', speaker: '小雨', sfx: '咔嚓',
+      faceBox: null, keyObjectBox: null, subjectBox: { x: 10, y: 10, width: 80, height: 80 },
+    } as ComicPanel
+    const plan = layoutPanel(panel)
+    const { frame, lettering } = plan
+    expect(plan.height).toEqual(frame.height)
+    const occupied = [{ x: frame.width * .38, y: frame.height * .34, width: frame.width * .24, height: frame.height * .54 }]
+    expect(lettering).toHaveLength(4)
+    for (const item of lettering) {
+      expect(item.outside).toBe(false)
+      expect(item.rect.x + item.width).toBeLessThan(frame.width)
+      expect(item.rect.y + item.height).toBeLessThan(frame.height)
+      expect(occupied.some(box => overlaps(box, item.rect))).toBe(false)
+      occupied.push(item.rect)
+      expect(item.lines.filter(run => !run.speaker).every(run => run.fontSize >= 39)).toBe(true)
+    }
+  })
+  it('极窄视频补边后，拖动到人脸会自动避让按显示尺寸折算的脸框', () => {
+    const panel = {
+      ...original, layout: 'full', metrics: { width: 240, height: 1000 },
+      caption: '', dialogue: '好呀', speaker: '', sfx: '', ambience: '',
+      faceBox: { x: 0, y: 38, width: 24, height: 24 }, keyObjectBox: null, subjectBox: null,
+      overlayPositions: { dialogue: { x: 31, y: 50 } },
+    } as ComicPanel
     const { frame, lettering } = layoutPanel(panel)
-    expect(lettering.every(item => item.outside && item.rect.y > frame.height)).toBe(true)
+    const visibleWidth = frame.height * .24
+    const face = { x: (frame.width - visibleWidth) / 2, y: frame.height * .38, width: visibleWidth * .24, height: frame.height * .24 }
+    expect(lettering[0].outside).toBe(false)
+    expect(overlaps(lettering[0].rect, face)).toBe(false)
+  })
+  it('即使局部细节覆盖整图，手动拖动时仍严格避让两侧脸和关键道具', () => {
+    const panel = {
+      ...original, layout: 'full', caption: '十年以后', dialogue: '你好！', speaker: '旅人',
+      subjectBox: { x: 0, y: 0, width: 100, height: 100 },
+      overlayPositions: { dialogue: { x: 8, y: 8 }, caption: { x: 85, y: 76 } },
+    } as ComicPanel
+    const { frame, lettering } = layoutPanel(panel)
+    for (const box of [panel.faceBox!, panel.keyObjectBox!]) {
+      const protectedBox = { x: box.x * frame.width / 100, y: box.y * frame.height / 100, width: box.width * frame.width / 100, height: box.height * frame.height / 100 }
+      expect(lettering.some(item => overlaps(item.rect, protectedBox))).toBe(false)
+    }
+  })
+  it('人脸占满画面时在同格内延展网点背景，保留照片比例，尖尾朝上', () => {
+    const panel = { ...original, faceBox: { x: 0, y: 0, width: 100, height: 100 } }
+    const { frame, lettering, height } = layoutPanel(panel)
+    expect(lettering.every(item => item.outside && item.rect.y > frame.height && item.rect.y + item.height < height)).toBe(true)
     expect(lettering.find(item => item.kind === 'dialogue')?.bubble?.side).toBe('top')
   })
   it('关闭拟声词不占位，未成对的半格自动扩展，缺省页码不丢失', () => {

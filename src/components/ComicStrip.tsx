@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { AudioLines, Move, Play, Square, ScanLine } from 'lucide-react'
 import type { ComicPanel } from '@/types'
 import { buildComicPages, LETTER_FONT, letteringLines, type Lettering, type OverlayKind, type PanelLayout } from '@/lib/overlay-layout'
-import { emphasisKind, titleArtFor } from '@contracts/comic-rules'
+import { ART_FONT, glyphTransform, soundInk, titleInk, type InkArt } from '@/lib/ink-art'
+import { emphasisKind } from '@contracts/comic-rules'
 import { SPEECH_BUBBLE_HEIGHT, SPEECH_BUBBLE_WIDTH, speechBubblePath } from '@/lib/speech-bubble'
 import { imageHasVisibleContent } from '@/lib/image-content'
 import { hasDisplayableComicImage } from '@/lib/comic'
@@ -38,13 +39,24 @@ function PanelImage({ panel, index, onUnavailable }: { panel: ComicPanel, index:
   }} />
 }
 
-type LetterProps = Pick<StripProps, 'editable' | 'onEditOverlay' | 'onMoveOverlay'> & {
+function Ink({ art }: { art: InkArt }) {
+  const id = useId()
+  return <g strokeLinejoin="round" textAnchor="middle" dominantBaseline="central" fontFamily={ART_FONT} fontWeight={400}>
+    <defs><g id={id}>{art.glyphs.map((g, i) =>
+      <text key={i} transform={glyphTransform(g)} fontSize={g.size}>{g.text}</text>)}</g></defs>
+    {art.inks.map((ink, i) => <use key={i} href={`#${id}`} x={ink.dx} y={ink.dy}
+      stroke={ink.color} fill={ink.color} strokeWidth={ink.width} />)}
+    {art.marks.map((mark, i) => <path key={i} d={mark.path} fill={mark.color} stroke="#161514" strokeWidth={art.outline} />)}
+  </g>
+}
+
+type LetterProps = Pick<StripProps, 'styleId' | 'editable' | 'onEditOverlay' | 'onMoveOverlay'> & {
   item: Lettering
   panel: ComicPanel
   layout: PanelLayout
 }
 
-function PanelLettering({ item, panel, layout, editable, onEditOverlay, onMoveOverlay }: LetterProps) {
+function PanelLettering({ item, panel, layout, styleId, editable, onEditOverlay, onMoveOverlay }: LetterProps) {
   const { kind, rect, width, height, bubble } = item
   const drag = useRef<{ x: number, y: number, moved: boolean } | null>(null)
   const handleMove = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -52,15 +64,15 @@ function PanelLettering({ item, panel, layout, editable, onEditOverlay, onMoveOv
     if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return
     if (!start.moved && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5) return
     start.moved = true
-    const frame = event.currentTarget.parentElement?.querySelector('.sm-frame')?.getBoundingClientRect()
+    const frame = event.currentTarget.closest('.sm-frame')?.getBoundingClientRect()
     if (!frame) return
     onMoveOverlay?.(panel.id, kind, {
       x: Math.min(100, Math.max(0, (event.clientX - frame.left) * 100 / frame.width)),
-      y: Math.min(100, Math.max(0, (event.clientY - frame.top) * 100 / frame.height)),
+      y: Math.min(100, Math.max(0, (event.clientY - frame.top) * 100 / frame.height * layout.height / layout.frame.height)),
     })
   }
   const edit = () => { if (kind !== 'ambience') onEditOverlay?.(panel.id, kind) }
-  const sound = kind === 'sfx' || kind === 'ambience'
+  const sound = kind === 'ambience'
   const label = { sfx: '拟声词', caption: '旁白', dialogue: '对白', ambience: '环境声' }[kind]
   const style = {
     width: `${100 * width / layout.frame.width}%`, height: `${100 * height / layout.height}%`,
@@ -93,18 +105,17 @@ function PanelLettering({ item, panel, layout, editable, onEditOverlay, onMoveOv
     {bubble && <path className="sm-speech-outline" d={speechBubblePath(bubble.side, bubble.tip)}
       transform={`scale(${width / SPEECH_BUBBLE_WIDTH}, ${height / SPEECH_BUBBLE_HEIGHT})`}
       stroke="#161514" strokeWidth="4" strokeLinejoin="round" fill="white" />}
-    <g transform={sound ? `rotate(-7 ${width / 2} ${height / 2})` : undefined} fontFamily={LETTER_FONT}
+    {kind === 'sfx' ? <Ink art={soundInk(item, styleId)} /> : <g transform={sound ? `rotate(-7 ${width / 2} ${height / 2})` : undefined} fontFamily={LETTER_FONT}
        textAnchor={kind === 'caption' ? 'start' : 'middle'} dominantBaseline="central" strokeLinejoin="round" paintOrder="stroke fill">
       {letteringLines(item).map((line, i) => <g key={i} fontSize={line.fontSize} fontWeight={sound ? 900 : kind === 'caption' || line.speaker ? 600 : 800}>
-        {kind === 'sfx' && <text x={line.x} y={line.y} stroke="#161514" strokeWidth={line.fontSize * .23}>{line.text}</text>}
-        <text x={line.x} y={line.y} fill={kind === 'sfx' ? '#ed4a30' : line.speaker ? '#635247' : '#161514'}
+        <text x={line.x} y={line.y} fill={line.speaker ? '#635247' : '#161514'}
           stroke={sound ? '#fff' : 'none'} strokeWidth={line.fontSize * .13}>{line.text}</text>
       </g>)}
-    </g>
+    </g>}
   </svg>
 }
 
-type CellProps = Omit<StripProps, 'panels' | 'title' | 'styleId'> & {
+type CellProps = Omit<StripProps, 'panels' | 'title'> & {
   panel: ComicPanel
   index: number
   layout: PanelLayout
@@ -112,7 +123,7 @@ type CellProps = Omit<StripProps, 'panels' | 'title' | 'styleId'> & {
   setLive: (id: string | null) => void
 }
 
-function PanelCell({ panel, index, layout, editable, selectedId, onSelect, onReframe, onMoveOverlay, onEditOverlay, onToggleMotion, onToggleSfx, active, setLive }: CellProps) {
+function PanelCell({ panel, index, layout, styleId, editable, selectedId, onSelect, onReframe, onMoveOverlay, onEditOverlay, onToggleMotion, onToggleSfx, active, setLive }: CellProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState(false)
   const hasLive = Boolean(panel.motionSrc || (panel.liveFrames?.length ?? 0) > 1)
@@ -135,16 +146,16 @@ function PanelCell({ panel, index, layout, editable, selectedId, onSelect, onRef
     data-panel-id={panel.id} data-motion={playing ? 'playing' : canPlay ? 'ready' : 'off'}
     aria-label={`第 ${number} 格`}>
     <div className="sm-sheet" style={{ aspectRatio: `${layout.frame.width} / ${layout.height}` }}>
-      <div ref={frameRef} className="sm-frame" style={{ height: `${100 * layout.frame.height / layout.height}%` }}>
+      <div ref={frameRef} className="sm-frame" style={{ '--sm-picture-height': `${100 * layout.frame.height / layout.height}%` } as CSSProperties}>
         <PanelImage panel={panel} index={index} />
         {!playing && emphasis && <div className={`manga-impact manga-impact--${emphasis}`} aria-hidden="true" />}
         {playing && <LiveClip panel={panel} onFailure={fail} />}
         {(editable || canPlay) && <button type="button" className="sm-frame-hit"
           aria-label={editable ? `编辑第 ${number} 格` : playing ? `停止第 ${number} 格 Live` : `播放第 ${number} 格 Live`}
           onClick={() => editable ? onSelect?.(index) : toggle()} />}
+        {layout.lettering.map(item => <PanelLettering styleId={styleId} key={item.kind}
+          item={item} panel={panel} layout={layout} editable={editable} onMoveOverlay={onMoveOverlay} onEditOverlay={onEditOverlay} />)}
       </div>
-      {layout.lettering.map(item => <PanelLettering key={item.kind}
-        item={item} panel={panel} layout={layout} editable={editable} onMoveOverlay={onMoveOverlay} onEditOverlay={onEditOverlay} />)}
     </div>
     {(canPlay || editable) && <div className="sm-panel-tools">
       {editable && <button type="button" onClick={() => onSelect?.(index)} aria-label={`第 ${number} 格设置`}><Move size={12} />{number}</button>}
@@ -163,6 +174,7 @@ function PanelCell({ panel, index, layout, editable, selectedId, onSelect, onRef
         </button>
       </>}
     </div>}
+    {!editable && redraw==='degraded' && <p className="sm-clip-error" role="status">原片 · 本格未通过重绘</p>}
     {error && <p role="status" className="sm-clip-error">原片暂不可用，已恢复漫画</p>}
   </article>
 }
@@ -176,13 +188,11 @@ export function ComicStrip({ title, panels, styleId, editable = false, readOnly,
   const teaser=panels.findIndex(panel=>panel.motionEnabled && (panel.motionSrc || (panel.liveFrames?.length??0)>1))
   const displayTitle = title.trim() || '我的漫画'
   const titleStyleId = styleId || panels.find(panel => panel.redrawStyle)?.redrawStyle || 'noir'
-  const titleArt = titleArtFor(titleStyleId)
-  const titleStyle = {
-    '--title-fill': titleArt.fill, '--title-stroke': titleArt.stroke,
-    '--title-shadow': titleArt.shadow, '--title-accent': titleArt.accent,
-  } as CSSProperties
+  const art = titleInk(displayTitle, titleStyleId)
   const pages = buildComicPages(panels)
-  const titleHeading = <h1 className={`manga-art-title manga-art-title--${titleStyleId}`} style={titleStyle}>{displayTitle}</h1>
+  const titleHeading = <h1 className="manga-art-title" aria-label={displayTitle}>
+    <svg viewBox={`0 0 ${art.width} ${art.height}`} aria-hidden="true"><Ink art={art} /></svg>
+  </h1>
   return <div className={`manga-page sm-comic ${editing ? 'manga-page--editing' : ''}`}>
     {editing || !coverPanel ? <header className="manga-title"><span>SHENGMAN / ORIGINAL</span>{titleHeading}</header>
       : <section id="comic-cover" data-testid="comic-cover" className="manga-cover" aria-label={`漫画封面，${displayTitle}`}>
@@ -197,7 +207,7 @@ export function ComicStrip({ title, panels, styleId, editable = false, readOnly,
     {pages.map(group => <section className="sm-chapter" key={group.page} aria-label={`漫画第 ${group.page} 页`}>
       <div className="sm-page-number"><b>{String(group.page).padStart(2, '0')}</b><span>PAGE</span></div>
       <div className="sm-grid">
-        {group.panels.map(item => <PanelCell key={item.panel.id} {...item} {...actions}
+        {group.panels.map(item => <PanelCell styleId={titleStyleId} key={item.panel.id} {...item} {...actions}
           editable={editing} active={live === item.panel.id} setLive={setLive} />)}
       </div>
     </section>)}

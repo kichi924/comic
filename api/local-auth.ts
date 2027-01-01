@@ -50,6 +50,9 @@ export async function createLocalSession(user: Pick<User, 'id' | 'unionId' | 'se
 
 export async function verifyLocalSession(token: string) {
   try {
+    // Accept only the canonical, unpadded Base64url encoding written by SignJWT.
+    const parts = token.split('.')
+    if (parts.length !== 3 || parts.some(part => !part || jose.base64url.encode(jose.base64url.decode(part)) !== part)) return null
     const { payload } = await jose.jwtVerify(token, signingSecret(), {
       algorithms: ['HS256'],
       issuer: SESSION_ISSUER,

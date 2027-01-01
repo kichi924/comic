@@ -16,6 +16,18 @@ type Props = {
   onDemo:()=>void
 }
 
+function PortraitPreview() {
+  const [divider,setDivider] = useState(42)
+  return <div className="sm-portrait-compare">
+    <img src="/styles/local-manga.jpg" alt="AI 日漫人物成品"/>
+    <img src="/styles/portrait-source.webp" alt="示例原帧" style={{clipPath:`inset(0 ${100-divider}% 0 0)`}}/>
+    <span aria-hidden="true">原帧</span><span aria-hidden="true">日漫</span>
+    <i aria-hidden="true" style={{left:divider+'%'}}/>
+    <input type="range" aria-label="滑动对比原帧与日漫" min={0} max={100} value={divider}
+      onChange={event=>setDivider(Number(event.target.value))}/>
+  </div>
+}
+
 export function Studio({ready,busy,mode,style,aiStyle,onStyle,onUpload,onDrop,onDemo}:Props) {
   const {active} = useSiteSkin()
   const quiet = active !== 'classic'
@@ -82,16 +94,16 @@ export function Studio({ready,busy,mode,style,aiStyle,onStyle,onUpload,onDrop,on
           </div>
         })}
       </div>
-      <p className="sm-gallery-note">{ai?ready?'AI 画风示意，实际效果随视频内容而变化。生成前可确认积分。':'AI 画风暂供预览。上传视频后，可用 10 种本地画风免费创作。':'10 种画风均用本站算法实绘，保留原片构图。左右滑动查看更多。'}</p>
+      <p className="sm-gallery-note">{ai?ready?'AI 画风示意，实际效果随视频内容而变化。生成前可确认积分。':'云端画风暂供预览。选「本地漫画 → AI 日漫人物」即可免费重画五官。':'AI 日漫人物会根据表情重画五官。点卡片右下角，滑动对比原帧。'}</p>
     </section>
     {preview && <div className="sm-shade" onClick={()=>setPreview(undefined)}>
       <section className="sm-dialog sm-preview" role="dialog" aria-label="画风预览" onClick={e=>e.stopPropagation()}>
         <button className="sm-close" aria-label="关闭" onClick={()=>setPreview(undefined)}><X/></button>
-        <img src={styleShowcaseImage(preview)} alt={preview.name}/>
-        <h2>{preview.name}</h2><p>{preview.subtitle}</p>
+        {preview.id==='manga' ? <PortraitPreview/> : <img src={styleShowcaseImage(preview)} alt={preview.name}/>}
+        <h2>{preview.name}</h2><p>{preview.id==='manga'?'左右滑动对比同一帧。适合清晰正脸和近景，侧脸仅重画可见眼部。':preview.subtitle}</p>
         {preview.creationMode==='redraw' && !ready ?
           <><p>当前画风仅供预览。可切换本地漫画，免费处理自己的视频。</p>
-            <button className="sun-btn" onClick={()=>{switchTo('faithful');setPreview(undefined)}}>看看本地画风</button></> :
+            <button className="sun-btn" onClick={()=>{onStyle('faithful','manga',aiStyle);rail.current?.scrollTo(0,0);setPreview(undefined)}}>试试 AI 日漫人物</button></> :
           <button className="sun-btn" onClick={()=>{choose(preview);setPreview(undefined);onUpload()}} disabled={busy}>用这个画风创作</button>}
       </section>
     </div>}

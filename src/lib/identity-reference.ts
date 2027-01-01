@@ -38,7 +38,11 @@ async function colorReference(panel: ComicPanel) {
   canvas.width = width; canvas.height = height
   const context = canvas.getContext('2d')!
   context.drawImage(image, sx, sy, sw, sh, (width - sw * cover) / 2, (height - sh * cover) / 2, sw * cover, sh * cover)
-  return canvas.toDataURL('image/jpeg', .9)
+  const {stylizeFrame} = await import('./comic')
+  let found = false
+  const drawing = await stylizeFrame(canvas.toDataURL('image/jpeg', .92),'manga',undefined,()=>{found=true})
+  if (!found) throw new Error('未检出可靠五官，跳过辅助角色图')
+  return drawing
 }
 
 function bytes(data: string) {
@@ -48,7 +52,7 @@ function bytes(data: string) {
   return result
 }
 
-/** 原片取色，不额外生成角色、不改变身份；每部作品每种画风开始前固定参考。 */
+/** 只上传已绘制的辅助草图，避免反复以同一张照片强化写实脸；每部作品每种画风开始前固定参考。 */
 export async function prepareIdentityReferences(jobId: string, panels: ComicPanel[]) {
   const candidates = identityCandidates(panels)
   traceClientEvent('角色参考准备开始', { candidateCount: candidates.length })

@@ -1,6 +1,6 @@
 export const AI_STYLE_IDS = ['ghibli', 'hojo', 'toriyama', 'katsura', 'american', 'vermilion'] as const
 export type AiStyleId = typeof AI_STYLE_IDS[number]
-export const REDRAW_RECIPE_VERSION = 'manga-v5' as const
+export const REDRAW_RECIPE_VERSION = 'manga-v6' as const
 
 // 积分是人民币计价单位，不把不同价格的输入、输出 Token 混称为一种固定 Token。
 export const BILLING = {

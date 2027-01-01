@@ -96,7 +96,7 @@ function arrangeLocalPanels(panels: ComicPanel[]) {
     // 竖屏无长句的连续镜头可成对阅读。
     for (let i = 1; i + 1 < group.length; i++) {
       const pair = group.slice(i, i + 2)
-      if (pair.every(item => item.layout === 'full' && item.caption.length + item.dialogue.length < 9 && (item.metrics.height ?? 0) > (item.metrics.width ?? 0))) {
+      if (pair.every(item => item.layout === 'full' && !item.dialogue && !item.speaker && item.caption.length < 7 && (item.metrics.height ?? 0) > (item.metrics.width ?? 0))) {
         pair.forEach(panel => { panel.layout = 'half' })
         break
       }
@@ -195,7 +195,21 @@ export function applyAudioToReadableDraft(panels: ComicPanel[], audio: AudioAnal
     previousTime = target.time
     used.add(key)
   })
-  return arrangeLocalPanels(next.sort((a, b) => a.time - b.time))
+  next.sort((a, b) => a.time - b.time)
+  // When a subtitle introduces a more accurate frame, omit its unlettered
+  // static twin. Never move a cue or compare across a cut or an action.
+  if (!frames || !audio.segments.length) return arrangeLocalPanels(next)
+  const hasLine = (p: ComicPanel) => Boolean(p.caption || p.dialogue || p.sfx || p.ambience)
+  const duplicatesCue = (p: ComicPanel, other?: ComicPanel) => {
+    if (!other || !hasLine(other) || Math.abs(p.time-other.time)>2) return false
+    const from = Math.min(p.time,other.time)
+    const to = Math.max(p.time,other.time)
+    const samples = frames.filter(f=>f.time>from && f.time<=to)
+    return samples.length>0 && samples.every(({metrics:m}) =>
+      m.sceneChange !== undefined && m.sceneChange < .016 && m.motion < .016)
+  }
+  return arrangeLocalPanels(next.filter((p,i)=>hasLine(p) ||
+    (!duplicatesCue(p,next[i-1]) && !duplicatesCue(p,next[i+1]))))
 }
 
 // Keep creative lettering opt-in and separate from the evidence-only draft.

@@ -18,9 +18,10 @@ export default function Login({onDone}:{onDone?:()=>void}) {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
+  const [verifying, setVerifying] = useState(false)
   const login = trpc.auth.login.useMutation()
   const register = trpc.auth.register.useMutation()
-  const pending = login.isPending || register.isPending
+  const pending = login.isPending || register.isPending || verifying
   const legacyNotice = searchParams.get('reason') === 'oauth-removed'
 
   const switchMode = (next: AuthMode) => {
@@ -44,19 +45,30 @@ export default function Login({onDone}:{onDone?:()=>void}) {
       return
     }
     try {
-      if (mode === 'register') await register.mutateAsync({...parsed.data,ref})
-      else await login.mutateAsync(parsed.data)
-      await utils.auth.me.invalidate()
+      const account = mode === 'register'
+        ? await register.mutateAsync({...parsed.data,ref})
+        : await login.mutateAsync(parsed.data)
+      // 抛弃登录之前发出的游客查询。无论从独立页或弹窗进入，都要先确认浏览器能带回 Cookie。
+      setVerifying(true)
+      await utils.auth.me.cancel()
+      if (mode === 'register') switchMode('login')
+      const confirmed = await utils.auth.me.fetch(undefined, { staleTime: 0, retry: 1, retryDelay: 750, networkMode: 'always' })
+      if (confirmed?.id !== account.id) {
+        setError('浏览器未保留登录状态。请在系统浏览器打开本站并允许 Cookie，再使用已有账号登录。')
+        return
+      }
       if (onDone) onDone()
       else navigate(ref && searchParams.get('back')==='share'?'/?share='+ref:'/', { replace: true })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '账号服务暂不可用，请稍后重试')
+    } finally {
+      setVerifying(false)
     }
   }
 
   return <main className="login-page">
     <section className="login-entry" aria-labelledby="login-title">
-      <button type="button" className="sm-close" aria-label="关闭登录" onClick={()=>onDone?onDone():navigate('/')}><X/></button>
+      <button type="button" className="sm-close" aria-label="关闭登录" disabled={pending} onClick={()=>onDone?onDone():navigate('/')}><X/></button>
       <Brand/>
       <h1 id="login-title">{mode==='login'?'欢迎回到生漫':'开启你的漫画故事'}</h1>
       <p>登录后可保存作品、分享 Live 漫画和管理积分。</p>

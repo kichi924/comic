@@ -9,6 +9,8 @@ import { buildRedrawDescription, redrawInput, redrawPanel } from '../../api/redr
 import { failedRedrawsNeedingSettlement, matchesRedrawBatch } from '../../api/job-store'
 import { netCreditDelta } from '../../api/credits'
 
+const review = vi.hoisted(() => vi.fn())
+vi.mock('../../api/manga-review', () => ({ reviewGeneratedPanel: review }))
 vi.mock('../../api/lib/storage', () => ({
   storage: {
     getPresignedUrl: vi.fn(async () => ({ url: 'https://reference.test/frame.jpg' })),
@@ -32,11 +34,11 @@ afterEach(() => {
 })
 
 describe('v1 全风格定义与提示词冲突', () => {
-  it('界面六种 AI 风格与服务端白名单一一对应，本地十种风格不混入', () => {
+  it('界面六种 AI 风格与服务端白名单一一对应，本地十一种风格不混入', () => {
     expect(AI_STYLES.map(item => item.id).sort()).toEqual([...AI_STYLE_IDS].sort())
-    expect(STYLES).toHaveLength(10)
+    expect(STYLES).toHaveLength(11)
     expect(STYLE_SHOWCASE.filter(item => item.creationMode === 'redraw')).toHaveLength(6)
-    expect(STYLE_SHOWCASE.filter(item => item.creationMode === 'faithful')).toHaveLength(10)
+    expect(STYLE_SHOWCASE.filter(item => item.creationMode === 'faithful')).toHaveLength(11)
     const aiPreviews = STYLE_SHOWCASE.filter(item => item.creationMode === 'redraw').map(styleShowcaseImage)
     expect(new Set(aiPreviews).size).toBe(6)
     expect(aiPreviews.every(path => !path.includes('/local-'))).toBe(true)
@@ -94,6 +96,7 @@ describe('v1 六种 AI 风格的合成图像模型链路', () => {
       expect(events).toContain('validated:completed')
     }
 
+    expect(review).toHaveBeenCalledTimes(6)
     expect(requests).toHaveLength(6)
     requests.forEach((request, index) => {
       const style = AI_STYLE_IDS[index]
@@ -101,6 +104,9 @@ describe('v1 六种 AI 风格的合成图像模型链路', () => {
       expect(request.params.description).toContain(directionMarkers[style])
       expect(request.params.reference_image_urls).toEqual(['https://reference.test/frame.jpg'])
     })
+    review.mockRejectedValueOnce(new Error('未通过漫画质检'))
+    await expect(redrawPanel(redrawInput.parse({style:'katsura',scene:'人物',action:'回头', imageKey:'owned/source.jpg'}))).rejects.toThrow('未通过漫画质检')
+    expect(requests).toHaveLength(7)
   }, 30000)
 })
 
@@ -194,7 +200,7 @@ describe('v1 原片、漫画资产与显示状态隔离', () => {
     expect(oldAfterReview + netCreditDelta(80, oldAfterReview)).toBe(80)
   })
 
-  it('本轮规则版本已升级为 manga-v5，隔离旧提示词缓存', () => {
-    expect(REDRAW_RECIPE_VERSION).toBe('manga-v5')
+  it('本轮规则版本已升级为 manga-v6，隔离旧提示词缓存', () => {
+    expect(REDRAW_RECIPE_VERSION).toBe('manga-v6')
   })
 })

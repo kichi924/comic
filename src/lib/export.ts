@@ -1,6 +1,7 @@
 import type { ComicPanel } from '@/types'
 import { buildComicPages, COMIC_EXPORT_GAP, COMIC_EXPORT_MARGIN, COMIC_EXPORT_WIDTH, LETTER_FONT, letteringLines, type ComicPage, type Lettering } from './overlay-layout'
-import { emphasisKind, titleArtFor } from '@contracts/comic-rules'
+import { paintInk, soundInk, titleInk } from './ink-art'
+import { emphasisKind } from '@contracts/comic-rules'
 import { hasDisplayableComicImage } from './comic'
 import QRCode from 'qrcode'
 import { zipSync } from 'fflate'
@@ -46,17 +47,6 @@ async function exportPanelImage(panel: ComicPanel, index: number) {
   throw new Error(`第 ${index + 1} 格画面未能读取，已停止导出；请重新打开作品或恢复该格，不会导出空白漫画`)
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
-  const lines: string[] = []
-  let line = ''
-  for (const char of text) {
-    if (ctx.measureText(line + char).width > maxWidth && line) { lines.push(line); line = char }
-    else line += char
-  }
-  if (line) lines.push(line)
-  return lines
-}
-
 type Box = { x: number, y: number, w: number, h: number }
 
 function drawImpact(ctx: CanvasRenderingContext2D, panel: ComicPanel, box: Box) {
@@ -78,20 +68,40 @@ function drawImpact(ctx: CanvasRenderingContext2D, panel: ComicPanel, box: Box) 
   ctx.restore()
 }
 
+// Same pale screentone as the reader, behind both letterboxed legacy
+// pictures and the extra space reserved for exceptionally dense captions.
+function drawScreentone(ctx: CanvasRenderingContext2D, box: Box) {
+  const tile = document.createElement('canvas')
+  tile.width = tile.height = 12
+  const dot = tile.getContext('2d')
+  if (dot) {
+    dot.fillStyle = '#f4eddd'
+    dot.fillRect(0, 0, 12, 12)
+    dot.fillStyle = '#84776955'
+    dot.beginPath()
+    dot.arc(6, 6, 2.5, 0, 2 * Math.PI)
+    dot.fill()
+  }
+  ctx.save()
+  ctx.fillStyle = dot && ctx.createPattern(tile, 'repeat') || '#f4eddd'
+  ctx.fillRect(box.x, box.y, box.w, box.h)
+  ctx.restore()
+}
+
 function drawPanelImage(ctx: CanvasRenderingContext2D, im: HTMLImageElement, box: Box, cover = false) {
   const { x, y, w, h } = box
   const scale = (cover ? Math.max : Math.min)(w / im.naturalWidth, h / im.naturalHeight)
   const dw = im.naturalWidth * scale, dh = im.naturalHeight * scale
   ctx.save()
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip()
-  ctx.fillStyle = '#161514'; ctx.fillRect(x, y, w, h)
+  if (!cover && (dw < w - .5 || dh < h - .5)) drawScreentone(ctx, box)
   ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
   ctx.restore()
 }
 
 // Browser and canvas share the complete measured line list, positions, speaker
 // labels, bubble outline and paper extensions. Never slice a line off a quote.
-function drawLettering(ctx: CanvasRenderingContext2D, item: Lettering, box: Box) {
+function drawLettering(ctx: CanvasRenderingContext2D, item: Lettering, box: Box, styleId?: string) {
   const { rect, width, height, kind, bubble } = item
   ctx.save()
   ctx.translate(box.x + rect.x, box.y + rect.y)
@@ -110,7 +120,12 @@ function drawLettering(ctx: CanvasRenderingContext2D, item: Lettering, box: Box)
     ctx.fill(path); ctx.stroke(path)
     ctx.restore()
   }
-  const sound = kind === 'sfx' || kind === 'ambience'
+  if (kind === 'sfx') {
+    paintInk(ctx, soundInk(item, styleId))
+    ctx.restore()
+    return
+  }
+  const sound = kind === 'ambience'
   if (sound) {
     ctx.translate(width / 2, height / 2)
     ctx.rotate(-7 * Math.PI / 180)
@@ -121,13 +136,10 @@ function drawLettering(ctx: CanvasRenderingContext2D, item: Lettering, box: Box)
   for (const line of letteringLines(item)) {
     const { text, x, y, fontSize, speaker } = line
     ctx.font = `${sound ? 900 : kind === 'caption' || speaker ? 600 : 800} ${fontSize}px ${LETTER_FONT}`
-    if (kind === 'sfx') {
-      ctx.lineWidth = fontSize * .23; ctx.strokeStyle = '#161514'; ctx.strokeText(text, x, y)
-    }
     if (sound) {
       ctx.lineWidth = fontSize * .13; ctx.strokeStyle = '#fff'; ctx.strokeText(text, x, y)
     }
-    ctx.fillStyle = kind === 'sfx' ? '#ed4a30' : speaker ? '#635247' : '#161514'
+    ctx.fillStyle = speaker ? '#635247' : '#161514'
     ctx.fillText(text, x, y)
   }
   ctx.restore()
@@ -185,20 +197,10 @@ function drawCover(ctx: CanvasRenderingContext2D, title: string, im: HTMLImageEl
   ctx.fillStyle = '#161514'; ctx.font = `900 44px ${LETTER_FONT}`
   ctx.fillText('生漫', x + 22, 102)
   ctx.font = '700 28px monospace'; ctx.fillStyle = '#fff'; ctx.fillText('SHENGMAN / ORIGINAL', x + 158, 100)
-  const art = titleArtFor(styleId)
-  let fontSize = 102
-  ctx.font = `950 ${fontSize}px ${LETTER_FONT}`
-  const titleWidth = COMIC_EXPORT_WIDTH - 2 * x
-  while (fontSize > 28 && wrap(ctx, title, titleWidth).length > 3) ctx.font = `950 ${fontSize -= 4}px ${LETTER_FONT}`
-  const lines = wrap(ctx, title, titleWidth)
+  const art = titleInk(title, styleId)
   ctx.save()
-  ctx.lineJoin = 'round'; ctx.strokeStyle = art.stroke; ctx.lineWidth = 7
-  lines.forEach((line, i) => {
-    const y = COMIC_COVER_HEIGHT - 120 - (lines.length - i - 1) * fontSize * 1.1
-    ctx.fillStyle = art.shadow; ctx.fillText(line, x + 7, y + 8)
-    ctx.strokeText(line, x, y); ctx.fillStyle = art.fill; ctx.fillText(line, x, y)
-  })
-  ctx.fillStyle = art.accent; ctx.fillRect(x, COMIC_COVER_HEIGHT - 72, 360, 8)
+  ctx.translate((COMIC_EXPORT_WIDTH - art.width) / 2, COMIC_COVER_HEIGHT - 120 - art.height)
+  paintInk(ctx, art)
   ctx.restore()
 }
 
@@ -245,9 +247,10 @@ async function renderVolume(title: string, pages: ComicPage[], target: string, s
       drawPanelImage(ctx, loaded.image, box)
       loaded.image.src = ''
       drawImpact(ctx, panel, box)
+      if (layout.height > box.h) drawScreentone(ctx, { ...box, y: box.y + box.h, h: layout.height - box.h })
       ctx.strokeStyle = '#161514'; ctx.lineWidth = panel.layout === 'breakout' ? 11 : 6
-      ctx.strokeRect(box.x, box.y, box.w, box.h)
-      layout.lettering.forEach(item => drawLettering(ctx, item, box))
+      ctx.strokeRect(box.x, box.y, box.w, layout.height)
+      layout.lettering.forEach(item => drawLettering(ctx, item, box, styleId))
     }
     ctx.font = 'bold 29px monospace'; ctx.fillStyle = '#161514'
     for (const label of labels) ctx.fillText(`${String(label.page).padStart(2, '0')}  PAGE`, COMIC_EXPORT_MARGIN, label.y)
@@ -262,6 +265,13 @@ async function renderVolume(title: string, pages: ComicPage[], target: string, s
 async function downloadComic(title: string, panels: ComicPanel[], byPage: boolean, styleId?: string, shareUrl?: string) {
   const pages = buildComicPages(panels)
   if (!pages.length || pages.length > 15 || pages.some(page => page.panels.length < 2 || page.panels.length > 5)) throw new Error('每页必须为 2–5 格，全片最多 15 页')
+  // The reader loads the same bundled face on demand. Slow or unavailable
+  // fonts must never block a download indefinitely.
+  if (document.fonts) await Promise.race([
+    document.fonts.load('400 100px "ZCOOL KuaiLe"').catch(() => undefined),
+    new Promise(resolve => window.setTimeout(resolve, 3500)),
+  ])
+  styleId ||= panels.find(panel => panel.redrawStyle)?.redrawStyle || 'noir'
   const target = exportTarget(window.location.origin, shareUrl)
   const volumes = byPage || planVolume(pages).height > 16_300 ? pages.map(page => [page]) : [pages]
   const name = (title.trim() || '我的漫画').replace(/[<>:"/\\|?*]/g, '_')

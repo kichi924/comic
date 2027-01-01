@@ -85,13 +85,13 @@ describe('所有漫画文字统一避让', () => {
     expect(overlapArea(protectedPanel.faceBox!)).toBe(0)
     expect(overlapArea(protectedPanel.keyObjectBox!)).toBe(0)
   })
-  it('主体超过半格时旁白转为格外文字带，导出同步预留高度', () => {
-    const large = { ...panel, subjectBox: { x: 8, y: 8, width: 84, height: 83 } }
+  it('近景仅在脸部和关键道具无可避让时使用格内延展，导出同步预留高度', () => {
+    const large = { ...panel, faceBox: { x: 8, y: 8, width: 84, height: 83 } }
     expect(captionOutside(large)).toBe(true)
     expect(exportCaptionBand(large, 1000)).toBeGreaterThan(0)
     expect(captionOutside({ ...large, layout: 'half' })).toBe(true)
     expect(captionOutside({ ...large, caption: '' })).toBe(false)
-    expect(captionOutside({ ...large, dialogue: '', subjectBox: { x: 0, y: 34, width: 100, height: 55 } })).toBe(false)
+    expect(captionOutside({ ...large, dialogue: '', faceBox: { x: 0, y: 34, width: 100, height: 55 } })).toBe(false)
   })
 
   it('拟声字在人物占比较大时自动收小，不再使用固定巨字', () => {
@@ -127,10 +127,10 @@ describe('本地漫画化有界并发', () => {
 
 
 describe('本地漫画化必须真实生效', () => {
-  it('十种风格拥有独立渲染参数，不再共用近似滤镜', () => {
+  it('十一种风格拥有独立渲染参数，不再共用近似滤镜', () => {
     const recipes = Object.values(LOCAL_STYLE_RECIPES)
-    expect(recipes).toHaveLength(10)
-    expect(new Set(recipes.map(recipe => `${recipe.filter}|${recipe.levels}|${recipe.mix}|${recipe.line}|${recipe.tone}`)).size).toBe(10)
+    expect(recipes).toHaveLength(11)
+    expect(new Set(recipes.map(recipe => `${recipe.filter}|${recipe.levels}|${recipe.mix}|${recipe.line}|${recipe.tone}`)).size).toBe(11)
     expect(Math.min(...recipes.map(recipe => recipe.mix))).toBeGreaterThanOrEqual(.78)
   })
 

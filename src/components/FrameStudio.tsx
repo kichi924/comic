@@ -222,7 +222,8 @@ export function FrameStudio({ file, panel, index, styleId, onApply, onClose }: P
       if (!usable) throw new Error('这张截图细节不足，请换个时刻或缩小取景。')
       const image = await canvasToJpeg(canvas, 0.91)
       if (!dialog.current?.open) return
-      const styledImage = await stylizeFrame(image, styleId)
+      let faceBox: ComicPanel['faceBox'] = null
+      const styledImage = await stylizeFrame(image, styleId, undefined, box => { faceBox = box })
       if (!dialog.current?.open) return
       const patch: Partial<ComicPanel> = {
         time,
@@ -232,7 +233,7 @@ export function FrameStudio({ file, panel, index, styleId, onApply, onClose }: P
         styledImageKey: undefined,
         metrics: { brightness, saturation, warmth, sharpness, detailBox, width, height, motion: 0 },
         subjectBox: detailBox ?? null,
-        faceBox: null,
+        faceBox,
         keyObjectBox: null,
         ...liveWindow(time, source.duration, source.first),
         motionType: 'video',

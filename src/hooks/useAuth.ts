@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { onClientError } from "@/lib/error-report";
 import { trpc } from "@/lib/trpc";
 import { useCallback, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
@@ -19,13 +20,29 @@ export function useAuth(options?: UseAuthOptions) {
 
   const {
     data: user,
-    isLoading,
+    isPending,
+    isFetching,
     error,
     refetch,
   } = trpc.auth.me.useQuery(undefined, {
     staleTime: 1000 * 60 * 5,
-    retry: false,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
+    retry: 2,
+    retryDelay: 750,
+    networkMode: "always",
   });
+  const isLoading = isPending || (isFetching && user === undefined);
+
+  // 作品与钱包使用 REST。收到 401 后向身份接口核对，超时与 5xx 不应让用户退出。
+  useEffect(() => {
+    if (!user) return;
+    return onClientError((report) => {
+      if (report?.status === 401 && /^\/api\/(jobs|wallet)\b/.test(report.path)) {
+        void refetch({ cancelRefetch: false });
+      }
+    });
+  }, [user, refetch]);
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: async () => {
@@ -38,13 +55,13 @@ export function useAuth(options?: UseAuthOptions) {
   const logout = useCallback(() => logoutMutation.mutate(), [logoutMutation]);
 
   useEffect(() => {
-    if (redirectOnUnauthenticated && !isLoading && !user) {
+    if (redirectOnUnauthenticated && !isLoading && user === null && !error) {
       const currentPath = window.location.pathname;
       if (currentPath !== redirectPath) {
         navigate(redirectPath);
       }
     }
-  }, [redirectOnUnauthenticated, isLoading, user, navigate, redirectPath]);
+  }, [redirectOnUnauthenticated, isLoading, user, error, navigate, redirectPath]);
 
   return useMemo(
     () => ({

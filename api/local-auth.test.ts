@@ -45,6 +45,7 @@ describe('生漫独立账号', () => {
     const tampered = `${token.slice(0, -1)}${token.endsWith('x') ? 'y' : 'x'}`
     expect(tampered).not.toBe(token)
     expect(await verifyLocalSession(tampered)).toBeNull()
+    expect(await verifyLocalSession(token + '=')).toBeNull()
     await expect(createLocalSession({ ...user, unionId: 'external-user' })).rejects.toThrow('LOCAL_ACCOUNT_REQUIRED')
   })
 

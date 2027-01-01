@@ -15,7 +15,7 @@ function photo(w: number, h: number, color: (x: number, y: number) => number[]) 
 
 const styles = Object.keys(LOCAL_STYLE_RECIPES) as StyleId[]
 describe('本地漫画印刷效果', () => {
-  it('同一组原帧产生十套可区分的像素，切片重绘和同步预览逐像素一致', async () => {
+  it('同一组原帧产生十一套可区分的像素，切片重绘和同步预览逐像素一致', async () => {
     const w = 59,
       h = 50
     const src = photo(w, h, (x, y) => [x * 4, y * 4, 128 + (x - y) * 2])
@@ -29,7 +29,7 @@ describe('本地漫画印刷效果', () => {
       expect(sync.every((v, i) => i % 4 !== 3 || v === src[i])).toBe(true)
       images.add(sync.join(','))
     }
-    expect(images.size).toBe(10)
+    expect(images.size).toBe(11)
   })
 
   it('暗片保留衣物、肤色和背景的不同层次', () => {

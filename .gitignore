@@ -62,3 +62,4 @@ venv/
 .backend-features.json
 
 /public/zh-ctc-v1/
+/public/face-v1/

@@ -1,9 +1,10 @@
 import { useSiteSkin, artwork } from '@/hooks/useSiteSkin'
-import { Check, CheckCircle2, Cloud, LoaderCircle, LockKeyhole, PenTool, Save, Sparkles } from 'lucide-react'
+import { Check, CheckCircle2, Cloud, LoaderCircle, LockKeyhole, UserRound, PenTool, Save, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { activeSkills, buildProcessingReport, formatElapsed, savedTime, type JobCheckpoints } from '@/lib/job-progress'
 
-export function ProcessingGate({localOnly,skipVoice,fileName, progress, label, redraw, startedAt, checkpoints, panels, onBackground }: {
+export function ProcessingGate({accountLabel,localOnly,skipVoice,fileName, progress, label, redraw, startedAt, checkpoints, panels, onBackground }: {
+  accountLabel: string
   localOnly?:boolean
   skipVoice?:(()=>void)|null
   fileName: string
@@ -65,8 +66,9 @@ export function ProcessingGate({localOnly,skipVoice,fileName, progress, label, r
         ? '已提交格可在服务运行时继续；休眠后按检查点续作，成功格不重做。'
         : '正在保存作品；已提交的保存请求由服务器继续，稍后可从作品查看。'
 
+  const identity = <span className="sm-account processing-account"><UserRound size={15}/><span>{accountLabel}</span></span>
   if(localOnly) return <main className="sm-making" aria-busy="true" aria-label="正在生成漫画">
-    <div><img src={artwork[siteSkin]} alt=""/><section>
+    <div>{identity}<img src={artwork[siteSkin]} alt=""/><section>
       <h1>{visibleProgress<72?'捕捉精彩瞬间':'正在合成漫画'}</h1>
       <p>{fileName}</p>
       <progress max="100" value={visibleProgress} />
@@ -77,6 +79,7 @@ export function ProcessingGate({localOnly,skipVoice,fileName, progress, label, r
     </section></div>
   </main>
   return <main className="processing-gate" aria-busy="true" aria-label="正在生成漫画">
+    {identity}
     <div className="processing-lock"><LockKeyhole size={14} /><span>原视频与音轨始终留在本机</span></div>
     <div className="processing-art" aria-hidden="true"><div className="processing-film"><i /><i /><i /></div><PenTool size={52} strokeWidth={1.2} /><div className="processing-paper"><i /><i /><i /></div><span className="processing-scan" /><b>{Math.round(visibleProgress)}<small>%</small></b></div>
     <div className="processing-copy"><span>STORY BECOMES MANGA</span><h1>{visibleProgress < 72 ? '听见故事，\n看见画面。' : visibleProgress < 86 ? '核对事实，\n整理故事。' : '漫画处理中，\n可退出等待。'}</h1><p>{fileName}</p></div>
