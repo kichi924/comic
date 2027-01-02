@@ -1,11 +1,12 @@
 import { artwork, useSiteSkin } from '@/hooks/useSiteSkin'
-import { useRef, useState } from 'react'
-import { ArrowUpFromLine, Scan, ArrowUpRight, Film, Feather, Flower2, Check, ChevronLeft, ChevronRight, CirclePlay, Flame, Layers, PenTool, Sparkles, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUpFromLine, Scan, ArrowUpRight, Film, Feather, Flower2, Check, ChevronLeft, ChevronRight, CirclePlay, Flame, PenTool, Sparkles, X } from 'lucide-react'
 import { STYLE_SHOWCASE, styleShowcaseImage, type CreationMode } from '@/lib/style-showcase'
-import { AI_STYLES, STYLES, type AiStyleId, type StyleId } from '@/lib/styles'
+import { AI_STYLES, STYLES, isFilmStyle, FILM_STYLES, type AiStyleId, type StyleId } from '@/lib/styles'
 
 type Props = {
   ready:boolean
+  cloudInk:boolean
   busy:boolean
   mode:CreationMode
   style:StyleId
@@ -16,38 +17,43 @@ type Props = {
   onDemo:()=>void
 }
 
-function PortraitPreview() {
-  const [divider,setDivider] = useState(42)
-  return <div className="sm-portrait-compare">
-    <img src="/styles/local-manga.jpg" alt="AI 日漫人物成品"/>
-    <img src="/styles/portrait-source.webp" alt="示例原帧" style={{clipPath:`inset(0 ${100-divider}% 0 0)`}}/>
-    <span aria-hidden="true">原帧</span><span aria-hidden="true">日漫</span>
+type Sample = Extract<(typeof STYLE_SHOWCASE)[number],{creationMode:'faithful'}>
+export function Compare({item}:{item:Sample}) {
+  const [divider,setDivider] = useState(38)
+  const film=isFilmStyle(item.id)
+  return <div className={'sm-portrait-compare'+(film?' sm-cinema-preview':'')}>
+    <img src={styleShowcaseImage(item)} alt={item.name+'成品'}/>
+    <img src={'/styles/scene-'+item.sample+'.webp'} alt="示例原帧" style={{clipPath:`inset(0 ${100-divider}% 0 0)`}}/>
+    <span aria-hidden="true">原帧</span><span aria-hidden="true">{film?'胶片':'日漫'}</span>
     <i aria-hidden="true" style={{left:divider+'%'}}/>
-    <input type="range" aria-label="滑动对比原帧与日漫" min={0} max={100} value={divider}
+    <input type="range" aria-label={film?'滑动对比原帧与胶片':'滑动对比原帧与日漫'} min={0} max={100} value={divider}
       onChange={event=>setDivider(Number(event.target.value))}/>
   </div>
 }
 
-export function Studio({ready,busy,mode,style,aiStyle,onStyle,onUpload,onDrop,onDemo}:Props) {
+export function Studio({ready,cloudInk,busy,mode,style,aiStyle,onStyle,onUpload,onDrop,onDemo}:Props) {
   const {active} = useSiteSkin()
   const quiet = active !== 'classic'
   const rail=useRef<HTMLDivElement>(null)
   const [drag,setDrag]=useState(false)
-  const [preview,setPreview]=useState<(typeof STYLE_SHOWCASE)[number]>()
-  const ai = mode==='redraw'
-  const choices=STYLE_SHOWCASE.filter(item=>item.creationMode===mode)
-  const choose=(item:typeof choices[number])=>{
-    if (item.creationMode==='redraw') onStyle('redraw',style,item.id as AiStyleId)
-    else onStyle('faithful',item.id as StyleId,aiStyle)
-  }
-  const switchTo=(next:CreationMode)=>{
-    onStyle(next,style,aiStyle)
+  const [preview,setPreview]=useState<Sample>()
+  const film=mode==='faithful' && isFilmStyle(style)
+  const choices=STYLE_SHOWCASE.filter((item):item is Sample=>item.creationMode==='faithful' && isFilmStyle(item.id)===film)
+  const choose=(item:Sample)=>onStyle('faithful',item.id,aiStyle)
+  const switchTo=(movie:boolean)=>{
+    if (film!==movie || mode==='redraw') onStyle('faithful',movie?FILM_STYLES[0].id:'manga',aiStyle)
     rail.current?.scrollTo(0,0)
   }
+  useEffect(()=>{
+    if (!preview) return
+    const escape = (event:KeyboardEvent)=>{if(event.key==='Escape')setPreview(undefined)}
+    window.addEventListener('keydown',escape)
+    return ()=>window.removeEventListener('keydown',escape)
+  },[preview])
   const scroll=(dir:number)=>{
     const node=rail.current!
     if(node.scrollWidth<=node.clientWidth+1) {
-      const at=choices.findIndex(item=>item.id===(ai?aiStyle:style))
+      const at=choices.findIndex(item=>item.id===style)
       choose(choices[(at+dir+choices.length)%choices.length])
       return
     }
@@ -77,12 +83,15 @@ export function Studio({ready,busy,mode,style,aiStyle,onStyle,onUpload,onDrop,on
     <section className="sm-gallery">
       <div className="sm-gallery-title">
         <h2>{quiet ? <Feather size={23}/> : <PenTool size={25} fill="#ffda20"/>}选择画风</h2>
-        <div className="sm-tabs"><button aria-pressed={ai} disabled={busy} onClick={()=>switchTo('redraw')}><Sparkles size={16}/>{ready?'AI 重绘':'AI 预览'}</button><button aria-pressed={!ai} disabled={busy} onClick={()=>switchTo('faithful')}><Layers size={16}/>本地漫画</button></div>
+        <div className="sm-tabs">
+          <button aria-pressed={!film && mode==='faithful'} disabled={busy} onClick={()=>switchTo(false)}><Sparkles size={16}/>AI 日漫</button>
+          <button aria-pressed={film} disabled={busy} onClick={()=>switchTo(true)}><Film size={16}/>电影胶片</button>
+        </div>
         <div className="sm-arrows"><button disabled={busy} aria-label="上一种画风" onClick={()=>scroll(-1)}><ChevronLeft/></button><button disabled={busy} aria-label="下一种画风" onClick={()=>scroll(1)}><ChevronRight/></button></div>
       </div>
-      <div ref={rail} className="sm-rail">
+      <div ref={rail} className={'sm-rail '+(film?'sm-films':'sm-anime')}>
         {choices.map((item,i)=>{
-          const selected=item.id===(ai?aiStyle:style)
+          const selected=mode==='faithful' && item.id===style
           return <div key={item.id} className={'sm-tile'+(selected?' chosen':'')}>
             <button aria-label={item.name} aria-pressed={selected} disabled={busy} onClick={()=>choose(item)}>
               <img src={styleShowcaseImage(item)} alt={item.name}/>
@@ -94,29 +103,28 @@ export function Studio({ready,busy,mode,style,aiStyle,onStyle,onUpload,onDrop,on
           </div>
         })}
       </div>
-      <p className="sm-gallery-note">{ai?ready?'AI 画风示意，实际效果随视频内容而变化。生成前可确认积分。':'云端画风暂供预览。选「本地漫画 → AI 日漫人物」即可免费重画五官。':'AI 日漫人物会根据表情重画五官。点卡片右下角，滑动对比原帧。'}</p>
+      <p className="sm-gallery-note">{film?'8 款电影胶片 · 16∶9 宽银幕 · 底部字幕':cloudInk?'AI 日漫 · 本机或云端免费绘制':'AI 日漫 · 本机免费绘制'} 点右下角对比原帧。</p>
+      {ready && <button className="sm-link" onClick={()=>onStyle('redraw',style,aiStyle)} aria-pressed={mode==='redraw'}>{mode==='redraw'?'已选云端整格重绘 · 上传后选择风格':'选择云端整格重绘 · 按格计费'}</button>}
     </section>
     {preview && <div className="sm-shade" onClick={()=>setPreview(undefined)}>
-      <section className="sm-dialog sm-preview" role="dialog" aria-label="画风预览" onClick={e=>e.stopPropagation()}>
+      <section className="sm-dialog sm-preview" role="dialog" aria-modal="true" aria-label="画风预览" onClick={e=>e.stopPropagation()}>
         <button className="sm-close" aria-label="关闭" onClick={()=>setPreview(undefined)}><X/></button>
-        {preview.id==='manga' ? <PortraitPreview/> : <img src={styleShowcaseImage(preview)} alt={preview.name}/>}
-        <h2>{preview.name}</h2><p>{preview.id==='manga'?'左右滑动对比同一帧。适合清晰正脸和近景，侧脸仅重画可见眼部。':preview.subtitle}</p>
-        {preview.creationMode==='redraw' && !ready ?
-          <><p>当前画风仅供预览。可切换本地漫画，免费处理自己的视频。</p>
-            <button className="sun-btn" onClick={()=>{onStyle('faithful','manga',aiStyle);rail.current?.scrollTo(0,0);setPreview(undefined)}}>试试 AI 日漫人物</button></> :
-          <button className="sun-btn" onClick={()=>{choose(preview);setPreview(undefined);onUpload()}} disabled={busy}>用这个画风创作</button>}
+        <Compare item={preview}/>
+        <h2>{preview.name}</h2><p>{preview.subtitle} · 滑动对比</p>
+        <button className="sun-btn" onClick={()=>{choose(preview);setPreview(undefined);onUpload()}} disabled={busy}>用这个画风创作</button>
       </section>
     </div>}
   </>
 }
 
-export function StyleSelect({mode,style,aiStyle,change}:{mode:CreationMode,style:StyleId,aiStyle:AiStyleId,change:Props['onStyle']}) {
+export function StyleSelect({ready,mode,style,aiStyle,change}:{ready:boolean,mode:CreationMode,style:StyleId,aiStyle:AiStyleId,change:Props['onStyle']}) {
   return <select aria-label="选择生成画风" value={mode==='redraw'?aiStyle:style} onChange={e=>{
     const id=e.target.value
     if (STYLES.some(s=>s.id===id)) change('faithful',id as StyleId,aiStyle)
     else change('redraw',style,id as AiStyleId)
   }}>
-    <optgroup label="本地漫画 · 免费">{STYLES.map(s=><option key={s.id} value={s.id}>本地 · {s.name}</option>)}</optgroup>
-    <optgroup label="AI 重绘 · 按格计费">{AI_STYLES.map(s=><option key={s.id} value={s.id}>AI · {s.name}</option>)}</optgroup>
+    <optgroup label="AI 日漫 · 免费">{STYLES.filter(s=>!isFilmStyle(s.id)).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>
+    <optgroup label="电影胶片 · 免费">{FILM_STYLES.map(s=><option key={s.id} value={s.id}>电影 · {s.name}</option>)}</optgroup>
+    {(ready || mode==='redraw') && <optgroup label="AI 重绘 · 按格计费">{AI_STYLES.map(s=><option key={s.id} value={s.id}>AI · {s.name}</option>)}</optgroup>}
   </select>
 }

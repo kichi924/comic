@@ -3,8 +3,8 @@ import type { SubjectBox } from '@/types'
 type Point = { x: number; y: number }
 type Ctx = CanvasRenderingContext2D
 const oval = [
-  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150,
-  136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+  172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
 ]
 const ink = '#2a1928'
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -46,7 +46,13 @@ function eye(ctx: Ctx, p: Point[], right: boolean, unit: number) {
   const laughing = distance(p[13], p[14]) / unit > 0.09
   const closed = opening < (laughing ? 0.28 : 0.128)
   const profile = distance(p[33], p[263]) / unit < 0.43
-  const skew = profile ? -0.24 : ((pupil.x - center.x) * dir) / w
+  // Pool the gaze across the eyelids, so an oblique far eye cannot drift
+  // independently of the near one when its landmarks span very few pixels.
+  const other = right ? mid(p[159], p[145]) : mid(p[386], p[374])
+  const opposite = right ? p[468] : p[473]
+  const totalWidth = w + (right ? distance(p[33], p[133]) : distance(p[263], p[362]))
+  const gaze = (pupil.x - center.x + opposite.x - other.x) / totalWidth
+  const skew = profile ? -0.22 : (0.76 * gaze + (0.24 * (pupil.x - center.x)) / w) * dir
   ctx.save()
   ctx.translate(center.x, center.y)
   ctx.rotate(angle)
@@ -61,7 +67,7 @@ function eye(ctx: Ctx, p: Point[], right: boolean, unit: number) {
     ctx.fill(shape)
     ctx.save()
     ctx.clip(shape)
-    const x = clamp(skew * 0.9, -0.24, 0.22),
+    const x = clamp(skew * 0.89, -0.178, 0.17),
       y = clamp((pupil.y - center.y) / w, -0.1, 0.09) - 0.07
     dot(ctx, x, y, 0.284, 0.377, ink)
     const iris = ctx.createLinearGradient(0, -0.19, 0, 0.28)
@@ -89,7 +95,7 @@ function eye(ctx: Ctx, p: Point[], right: boolean, unit: number) {
   ctx.restore()
   ctx.beginPath()
   ctx.moveTo(browStart.x, browStart.y)
-  ctx.quadraticCurveTo(browPeak.x, browPeak.y - unit * 0.043, browEnd.x, browEnd.y)
+  ctx.quadraticCurveTo(browPeak.x, browPeak.y - unit * 0.028, browEnd.x, browEnd.y)
   ctx.quadraticCurveTo(browPeak.x, browPeak.y + unit * 0.011, browStart.x, browStart.y + unit * 0.015)
   ctx.fillStyle = ink
   ctx.fill()
@@ -143,10 +149,34 @@ export function drawFaces(ctx: Ctx, faces: Point[][], source: ImageData) {
     const p = face.map(({ x, y }) => ({ x: x * width, y: y * height }))
     const unit = distance(p[10], p[152])
     if (unit < 45) continue
+    const tilt = Math.atan2(p[263].y - p[33].y, p[263].x - p[33].x)
+    const ax = Math.cos(tilt),
+      ay = Math.sin(tilt)
+    const sideView = distance(p[33], p[263]) / unit < 0.43
     const jaw = new Path2D()
+    // Face Mesh reports the anatomical oval, which passes *behind* the far
+    // eyelid on a three-quarter view. Expand that temple in the local eye
+    // axis just enough to enclose the outer lashes, nose and lip corner.
+    const horizontal = (q: Point) => q.x * ax + q.y * ay
+    const side = horizontal(p[1]) > horizontal(p[168]) ? 1 : -1
+    const anchor = side === 1 ? p[454] : p[234]
+    const extension = Math.min(
+      0.14 * unit,
+      Math.max(
+        0,
+        side * (horizontal(p[side === 1 ? 263 : 33]) - horizontal(anchor)) + 0.065 * unit,
+        side * (horizontal(p[1]) - horizontal(anchor)) + 0.043 * unit,
+        side * (horizontal(p[side === 1 ? 291 : 61]) - horizontal(anchor)) + 0.018 * unit
+      )
+    )
     const points = oval.map((i, j) => {
       const reach = Math.max(0, 1 - Math.min(j, oval.length - j) / 7)
-      return { x: p[i].x + (p[10].x - p[152].x) * reach * 0.2, y: p[i].y + (p[10].y - p[152].y) * reach * 0.2 }
+      const temple = side === 1 ? j : oval.length - j
+      const extra = side * extension * clamp(Math.min((temple - 3) / 3, (16 - temple) / 6), 0, 1)
+      return {
+        x: p[i].x + (p[10].x - p[152].x) * reach * 0.2 + ax * extra,
+        y: p[i].y + (p[10].y - p[152].y) * reach * 0.2 + ay * extra,
+      }
     })
     const start = mid(points.at(-1)!, points[0])
     jaw.moveTo(start.x, start.y)
@@ -162,23 +192,28 @@ export function drawFaces(ctx: Ctx, faces: Point[][], source: ImageData) {
       })
       .sort((a, b) => a - b)[7]
     const t = clamp((sample - 44) / 119, 0, 1)
-    const skin = 'rgb(' + (151 + t * 104) + ' ' + (88 + t * 143) + ' ' + (73 + t * 137) + ')'
+    const skin =
+      'rgb(' + Math.round(151 + t * 104) + ' ' + Math.round(88 + t * 146) + ' ' + Math.round(73 + t * 146) + ')'
     const nose = p[1],
       chin = p[152]
     const d = unit / 100
-    const tilt = Math.atan2(p[263].y - p[33].y, p[263].x - p[33].x)
-    const sideView = distance(p[33], p[263]) / unit < 0.43
-    // In profile the mesh's far jaw cuts through the mouth. Redraw the visible eye only.
+    // In profile the mesh's far jaw can cut through the nose or mouth.
+    // Keep the inferred profile, and draw both eyes only if both lids are visible.
     if (sideView) {
-      const right = distance(p[33], p[133]) < distance(p[263], p[362])
-      const { x, y } = p[right ? 386 : 159]
-      ctx.save()
-      const veil = ctx.createRadialGradient(x, y, d * 6, x, y, d * 16)
-      veil.addColorStop(0, skin)
-      veil.addColorStop(1, skin.replace(')', ' / 0)'))
-      dot(ctx, x, y, d * 16, d * 16, veil)
-      eye(ctx, p, right, unit)
-      ctx.restore()
+      const eyeWidths = [distance(p[33], p[133]), distance(p[263], p[362])]
+      for (const right of [false, true]) {
+        const span = eyeWidths[Number(right)]
+        if (span < Math.max(unit * 0.08, Math.max(...eyeWidths) * 0.52)) continue
+        const { x, y } = p[right ? 386 : 159]
+        const radius = Math.min(d * 17, span * 0.94)
+        ctx.save()
+        const veil = ctx.createRadialGradient(x, y, radius * 0.31, x, y, radius)
+        veil.addColorStop(0, skin)
+        veil.addColorStop(1, skin.replace(')', ' / 0)'))
+        dot(ctx, x, y, radius, radius, veil)
+        eye(ctx, p, right, unit)
+        ctx.restore()
+      }
       continue
     }
     const left = clamp(Math.floor(Math.min(...points.map(q => q.x)) - 3 * d), 0, width - 1)
@@ -188,24 +223,24 @@ export function drawFaces(ctx: Ctx, faces: Point[][], source: ImageData) {
     const before = ctx.getImageData(left, upper, w, h)
     ctx.save()
     ctx.strokeStyle = ink
-    ctx.lineWidth = Math.max(2, unit * 0.013)
+    ctx.lineWidth = Math.max(2, unit * 0.007)
     ctx.stroke(jaw)
     ctx.clip(jaw)
-    ctx.fillStyle = skin
+    // Fade the skin colour into the neck and temples rather than drawing a flat oval.
+    const tint = ctx.createRadialGradient(nose.x, nose.y, 0.03 * unit, nose.x, nose.y, 0.52 * unit)
+    tint.addColorStop(0, skin)
+    tint.addColorStop(0.53, skin.replace(')', ' / 0.99)'))
+    tint.addColorStop(1, skin.replace(')', ' / 0.74)'))
+    ctx.fillStyle = tint
     ctx.fill(jaw)
     ctx.save()
     ctx.translate(nose.x, nose.y)
     ctx.rotate(tilt)
     ctx.scale(d, d)
-    const side = nose.x > p[168].x ? 1 : -1
     ctx.scale(side, 1)
-    fill(
-      ctx,
-      'M-77 -90 L-25 -90 Q-16 -45 54 -35 L44 -22 Q26 -30 16 -29 L23 -21 Q-8 -32 -32 -32 L-27 -22 L-42 -28 Q-40 21 -6 52 L-80 45Z',
-      '#b6374d34'
-    )
+    fill(ctx, 'M-76 -62 Q-16 -40 37 -45 L64 -35 Q12 -43 -34 -26 Q-41 -8 -34 8 Q-23 32 6 43 L-72 41Z', '#ac214817')
     fill(ctx, 'M-2 -6 L2 .1 L-4 2.5 L-1 0Z', '#a8384966')
-    fill(ctx, 'M-1 -4 L2 .1 L-.7 1.2 L.6 0Z', ink)
+    fill(ctx, 'M-.6 -3 Q-.3 -1 1.5 .1 L-.7 1.2 L.35 0Z', ink)
     dot(ctx, -2, -3, 1.25, 0.63, '#fff5e1')
     ctx.restore()
     for (const i of [50, 280]) {
@@ -230,8 +265,6 @@ export function drawFaces(ctx: Ctx, faces: Point[][], source: ImageData) {
     // Restore fringe, glasses edges at temples and foreground locks. Fade into the
     // original ink plate on the hairline instead of drawing an oval over the hair.
     const layer = ctx.getImageData(left, upper, w, h)
-    const ax = Math.cos(tilt),
-      ay = Math.sin(tilt)
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = 4 * (y * w + x),
@@ -242,7 +275,13 @@ export function drawFaces(ctx: Ctx, faces: Point[][], source: ImageData) {
         const dark = clamp((sample * 0.52 - light) / 25, 0, 1)
         const border = clamp(Math.max((-v - 0.07) * 18, (Math.abs(u) - 0.298) * 23), 0, 1)
         const fade = clamp((-v - 0.15) * 5, 0, 1)
-        const keep = Math.max(border * dark, fade)
+        const fringe = Math.max(
+          border * dark,
+          fade,
+          clamp((-v - 0.02) * 9, 0, 1) * dark,
+          clamp((Math.abs(u) - 0.23) * 5, 0, 0.55) * dark
+        )
+        const keep = side * u > 0 && v > -0.06 && v < 0.38 ? fringe * 0.22 : fringe
         for (let c = 0; c < 3; c++) layer.data[i + c] += keep * (before.data[i + c] - layer.data[i + c])
       }
     ctx.putImageData(layer, left, upper)

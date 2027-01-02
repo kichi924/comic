@@ -32,8 +32,8 @@
 .sm-comic .manga-cover-copy { inset: auto 6% 4%; }
 .sm-comic .manga-cover-copy > p { font-size: 2.8cqw; margin-top: 2cqw; padding-top: 2cqw; line-height: 1.1; }
 @font-face {
-  font-family: "ZCOOL KuaiLe";
-  src: url("/fonts/zcool-kuaile/regular.woff2") format("woff2");
+  font-family: "Ma Shan Zheng";
+  src: url("/fonts/ma-shan-zheng/regular.woff2") format("woff2");
   font-style: normal;
   font-weight: 400;
   font-display: swap;
@@ -134,4 +134,89 @@
 @media(prefers-reduced-motion:no-preference){
   .sm-letter--sfx>g{transform-origin:center;animation:sound-stamp .36s cubic-bezier(.16,1.7,.51,1) both}
   @keyframes sound-stamp{from{scale:.75;opacity:.25}to{scale:1;opacity:1}}
+}
+
+/* Film mode. Keep every overlay on the opaque mattes, even during playback. */
+.sm-comic.manga-page.sm-cinema {
+  --paper: #171818;
+  --lemon: #e5caa1;
+  border-color: #282828;
+  color: #f3ede4;
+}
+.sm-cinema .manga-title { border-bottom: 1px solid #49453f; }
+.sm-cinema .manga-title > span, .sm-cinema .sm-page-number { color: var(--lemon); }
+.sm-cinema .manga-cover { aspect-ratio: 16/9; background: #111516; }
+.sm-cinema .manga-cover > img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 62%;
+  object-position: var(--sm-poster-focus, 50% 35%);
+}
+.sm-cinema .manga-cover::after { background: linear-gradient(90deg, #111516 38%, transparent 74%); }
+.sm-cinema .manga-cover-label { top: 9%; left: 5%; gap: 2cqw; }
+.sm-cinema .manga-cover-label > b { font-size: 3.3cqw; border: 0; transform: none; border-radius: 3px; }
+.sm-cinema .manga-cover-label > span, .sm-cinema .manga-cover:has(.live-preview) .manga-cover-label > span {
+  display: block;
+  font-size: 2.35cqw;
+}
+.sm-cinema .manga-cover-copy { inset: 0 auto 0 3%; width: 56%; display: grid; align-items: center; }
+.sm-cinema .manga-cover-copy > p {
+  position: absolute;
+  left: 4%;
+  bottom: 9%;
+  width: 82%;
+  color: var(--lemon);
+}
+.sm-cinema .manga-cover .live-preview {
+  inset: auto 4% 6% auto;
+  width: 21%;
+  transform: none;
+  border-width: 1px;
+}
+.sm-cinema .sm-page-number::after { background-color: #49453f; }
+.sm-cinema .manga-finish b { color: var(--line-ink); }
+.sm-cinema .manga-finish span, .sm-cinema .sm-panel-tools small, .sm-cinema .sm-clip-error { color: #d7cabb; }
+.sm-cinema .sm-panel-tools button { color: #ece7dd; border-color: #55504d; background: #252628; }
+.sm-cinema .sm-panel-tools button[aria-pressed=true] { color: var(--line-ink); background: var(--lemon); }
+.sm-cinema .sm-panel-tools button.sm-replay { border-color: var(--lemon); }
+.sm-cinema .sm-panel-tools button.live-preview { color: white; }
+.sm-cinema .sm-frame { background: #000; }
+.sm-cinema .sm-frame::after { border: 0; }
+.sm-cinema .sm-cell.is-selected .sm-frame::after { box-shadow: inset 0 0 0 1px var(--lemon); }
+.sm-cinema .sm-screen { position: absolute; width: 100%; overflow: hidden; }
+.sm-screen > img, .sm-screen > video {
+  display: block;
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: var(--sm-screen-fit);
+  object-position: 50% var(--sm-screen-position);
+}
+.sm-screen > img.sm-screen-glow {
+  object-fit: cover;
+  filter: blur(2cqw) brightness(.52);
+  transform: scale(1.16);
+}
+.sm-cinema [data-motion=playing] .sm-screen > img:not(.sm-screen-glow, .sm-live-media) { visibility: hidden; }
+.sm-cinema .sm-letter--caption { filter: none; }
+.sm-cinema .sm-letter--sfx > g { animation: none; }
+.sm-cinema.manga-page--editing .sm-letter { cursor: text; touch-action: pan-y; }
+.sm-cinema.manga-page--editing .sm-letter--ambience { pointer-events: none; }
+
+/* The style comparison uses the same 54/70 matte split as a single line. */
+.sm-cinema-preview, .sm-portrait-compare.sm-cinema-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  background: black;
+}
+.sm-cinema-preview > img, .sm-preview .sm-portrait-compare.sm-cinema-preview > img {
+  position: absolute;
+  left: 0;
+  top: 9.6%;
+  width: 100%;
+  height: 77.955556%;
+  object-fit: cover;
+  object-position: 50% 35%;
 }

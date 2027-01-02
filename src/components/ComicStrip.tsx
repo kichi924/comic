@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { AudioLines, Move, Play, Square, ScanLine } from 'lucide-react'
 import type { ComicPanel } from '@/types'
-import { buildComicPages, LETTER_FONT, letteringLines, type Lettering, type OverlayKind, type PanelLayout } from '@/lib/overlay-layout'
+import { buildComicPages, LETTER_FONT, letteringLines, posterFocus, type Lettering, type OverlayKind, type PanelLayout } from '@/lib/overlay-layout'
 import { ART_FONT, glyphTransform, soundInk, titleInk, type InkArt } from '@/lib/ink-art'
 import { emphasisKind } from '@contracts/comic-rules'
 import { SPEECH_BUBBLE_HEIGHT, SPEECH_BUBBLE_WIDTH, speechBubblePath } from '@/lib/speech-bubble'
 import { imageHasVisibleContent } from '@/lib/image-content'
 import { hasDisplayableComicImage } from '@/lib/comic'
+import { isFilmStyle } from '@/lib/styles'
 import { LivePreview } from './LivePreview'
 import { LiveClip } from './LiveClip'
 import './ComicStrip.css'
@@ -26,17 +27,20 @@ type StripProps = {
   onToggleSfx?: (panelId: string) => void
 }
 
-function PanelImage({ panel, index, onUnavailable }: { panel: ComicPanel, index: number, onUnavailable?: () => void }) {
+function PanelImage({ panel, index, backing = false, onUnavailable }: { panel: ComicPanel, index: number, backing?: boolean, onUnavailable?: () => void }) {
   const preferred = hasDisplayableComicImage(panel) ? panel.styledImage : panel.image
   const [failed, setFailed] = useState<string[]>([])
   const src = [preferred, panel.image].find(value => value && !failed.includes(value))
   useEffect(() => { if (!src) onUnavailable?.() }, [src, onUnavailable])
   if (!src) return <div className="manga-image-error" role="alert">第 {index + 1} 格画面读取失败，请重新打开作品</div>
   const reject = () => setFailed(previous => [...previous, src])
-  return <img key={src} src={src} alt={`第 ${index + 1} 格 · ${panel.action || panel.scene || '漫画'}`} loading={index < 3 ? 'eager' : 'lazy'} decoding="async" fetchPriority={index < 3 ? 'high' : 'low'} onError={reject} onLoad={event => {
-    try { if (!imageHasVisibleContent(event.currentTarget)) reject() }
-    catch { reject() }
-  }} />
+  return <>
+    {backing && <img className="sm-screen-glow" src={src} alt="" loading={index < 3 ? 'eager' : 'lazy'} decoding="async" />}
+    <img key={src} src={src} alt={`第 ${index + 1} 格 · ${panel.action || panel.scene || '漫画'}`} loading={index < 3 ? 'eager' : 'lazy'} decoding="async" fetchPriority={index < 3 ? 'high' : 'low'} onError={reject} onLoad={event => {
+      try { if (!imageHasVisibleContent(event.currentTarget)) reject() }
+      catch { reject() }
+    }} />
+  </>
 }
 
 function Ink({ art }: { art: InkArt }) {
@@ -57,7 +61,7 @@ type LetterProps = Pick<StripProps, 'styleId' | 'editable' | 'onEditOverlay' | '
 }
 
 function PanelLettering({ item, panel, layout, styleId, editable, onEditOverlay, onMoveOverlay }: LetterProps) {
-  const { kind, rect, width, height, bubble } = item
+  const { kind, rect, width, height, bubble, subtitle } = item
   const drag = useRef<{ x: number, y: number, moved: boolean } | null>(null)
   const handleMove = (event: ReactPointerEvent<SVGSVGElement>) => {
     const start = drag.current
@@ -82,12 +86,12 @@ function PanelLettering({ item, panel, layout, styleId, editable, onEditOverlay,
     aria-label={`${label}，${kind === 'dialogue' && panel.speaker ? panel.speaker + '，' : ''}${panel[kind]}`}
     data-tail={bubble?.side} data-outside={item.outside} role={editable && kind !== 'ambience' ? 'button' : 'img'}
     tabIndex={editable && kind !== 'ambience' ? 0 : undefined}
-    onPointerDown={editable ? event => {
+    onPointerDown={editable && !subtitle ? event => {
       event.stopPropagation()
       drag.current = { x: event.clientX, y: event.clientY, moved: false }
       event.currentTarget.setPointerCapture(event.pointerId)
     } : undefined}
-    onPointerMove={editable ? handleMove : undefined}
+    onPointerMove={editable && !subtitle ? handleMove : undefined}
     onPointerCancel={() => { drag.current = null }}
     onClick={editable ? event => {
       event.stopPropagation()
@@ -98,6 +102,10 @@ function PanelLettering({ item, panel, layout, styleId, editable, onEditOverlay,
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); edit() }
     } : undefined}
   >
+    {subtitle ? <g fontFamily={LETTER_FONT} fill={subtitle.color} fontWeight={subtitle.weight}
+      textAnchor="middle" dominantBaseline="central">
+      {letteringLines(item).map((line, i) => <text key={i} x={line.x} y={line.y} fontSize={line.fontSize}>{line.text}</text>)}
+    </g> : <>
     {kind === 'caption' && <>
       <rect x="3" y="3" width={width - 6} height={height - 6} fill="#fffdf3" stroke="#161514" strokeWidth="5" />
       <rect x="6" y="6" width="12" height={height - 12} fill="#ffdb31" />
@@ -112,6 +120,7 @@ function PanelLettering({ item, panel, layout, styleId, editable, onEditOverlay,
           stroke={sound ? '#fff' : 'none'} strokeWidth={line.fontSize * .13}>{line.text}</text>
       </g>)}
     </g>}
+    </>}
   </svg>
 }
 
@@ -142,14 +151,21 @@ function PanelCell({ panel, index, layout, styleId, editable, selectedId, onSele
   const redraw = panel.redrawStatus
   const status = redraw === 'pending' ? '等待重绘' : redraw === 'processing' ? '重绘中' : redraw === 'degraded' ? '原片' : ''
   const number = index + 1
+  const screen = layout.screen
+  const picture = <>
+    <PanelImage panel={panel} index={index} backing={screen?.fit === 'contain'} />
+    {!screen && !playing && emphasis && <div className={`manga-impact manga-impact--${emphasis}`} aria-hidden="true" />}
+    {playing && <LiveClip panel={panel} onFailure={fail} />}
+  </>
   return <article className={`sm-cell sm-cell--${panel.layout || 'full'} ${selected ? 'is-selected' : ''}`}
     data-panel-id={panel.id} data-motion={playing ? 'playing' : canPlay ? 'ready' : 'off'}
     aria-label={`第 ${number} 格`}>
     <div className="sm-sheet" style={{ aspectRatio: `${layout.frame.width} / ${layout.height}` }}>
       <div ref={frameRef} className="sm-frame" style={{ '--sm-picture-height': `${100 * layout.frame.height / layout.height}%` } as CSSProperties}>
-        <PanelImage panel={panel} index={index} />
-        {!playing && emphasis && <div className={`manga-impact manga-impact--${emphasis}`} aria-hidden="true" />}
-        {playing && <LiveClip panel={panel} onFailure={fail} />}
+        {screen ? <div className="sm-screen" style={{
+          top: `${100 * screen.y / layout.height}%`, height: `${100 * screen.height / layout.height}%`,
+          '--sm-screen-fit': screen.fit, '--sm-screen-position': `${screen.position}%`,
+        } as CSSProperties}>{picture}</div> : picture}
         {(editable || canPlay) && <button type="button" className="sm-frame-hit"
           aria-label={editable ? `编辑第 ${number} 格` : playing ? `停止第 ${number} 格 Live` : `播放第 ${number} 格 Live`}
           onClick={() => editable ? onSelect?.(index) : toggle()} />}
@@ -163,7 +179,7 @@ function PanelCell({ panel, index, layout, styleId, editable, selectedId, onSele
       {canPlay && !playing && <LivePreview key={panel.id+':'+panel.time} panel={panel} index={index}/>}
       {editable && status && <small>{status}</small>}
       {canPlay && <button type="button" className="sm-replay" aria-pressed={!!playing} onClick={toggle} aria-label={`第 ${number} 格${playing ? '暂停' : '播放'}原片节选`}>
-        {playing ? <Square size={10} fill="currentColor" /> : <Play size={10} fill="currentColor" />} LIVE{!editable && <span>{playing ? '返回漫画' : '原片回放'}</span>}
+        {playing ? <Square size={10} fill="currentColor" /> : <Play size={10} fill="currentColor" />} LIVE{!editable && <span>{playing ? screen ? '返回电影' : '返回漫画' : '原片回放'}</span>}
       </button>}
       {editable && <>
         <button type="button" disabled={!hasLive} aria-pressed={!!canPlay}
@@ -175,7 +191,7 @@ function PanelCell({ panel, index, layout, styleId, editable, selectedId, onSele
       </>}
     </div>}
     {!editable && redraw==='degraded' && <p className="sm-clip-error" role="status">原片 · 本格未通过重绘</p>}
-    {error && <p role="status" className="sm-clip-error">原片暂不可用，已恢复漫画</p>}
+    {error && <p role="status" className="sm-clip-error">原片暂不可用，已恢复{screen ? '电影画面' : '漫画'}</p>}
   </article>
 }
 
@@ -186,31 +202,35 @@ export function ComicStrip({ title, panels, styleId, editable = false, readOnly,
   const editing = editable && !readOnly
   const coverPanel = panels[coverIndex]
   const teaser=panels.findIndex(panel=>panel.motionEnabled && (panel.motionSrc || (panel.liveFrames?.length??0)>1))
-  const displayTitle = title.trim() || '我的漫画'
   const titleStyleId = styleId || panels.find(panel => panel.redrawStyle)?.redrawStyle || 'noir'
+  const film = isFilmStyle(titleStyleId)
+  const focus = film && coverPanel ? posterFocus(coverPanel) : null
+  const displayTitle = title.trim() || (film ? '我的电影' : '我的漫画')
   const art = titleInk(displayTitle, titleStyleId)
-  const pages = buildComicPages(panels)
+  const brand = film ? 'SHENGMAN / CINEMA' : 'SHENGMAN / ORIGINAL'
+  const pages = buildComicPages(panels, titleStyleId)
   const titleHeading = <h1 className="manga-art-title" aria-label={displayTitle}>
     <svg viewBox={`0 0 ${art.width} ${art.height}`} aria-hidden="true"><Ink art={art} /></svg>
   </h1>
-  return <div className={`manga-page sm-comic ${editing ? 'manga-page--editing' : ''}`}>
-    {editing || !coverPanel ? <header className="manga-title"><span>SHENGMAN / ORIGINAL</span>{titleHeading}</header>
-      : <section id="comic-cover" data-testid="comic-cover" className="manga-cover" aria-label={`漫画封面，${displayTitle}`}>
+  return <div className={`manga-page sm-comic ${film ? 'sm-cinema' : ''} ${editing ? 'manga-page--editing' : ''}`}>
+    {editing || !coverPanel ? <header className="manga-title"><span>{brand}</span>{titleHeading}</header>
+      : <section id="comic-cover" data-testid="comic-cover" className="manga-cover" aria-label={`${film ? '电影' : '漫画'}封面，${displayTitle}`}
+          style={focus ? { '--sm-poster-focus': `${focus.x * 100}% ${focus.y * 100}%` } as CSSProperties : undefined}>
         <PanelImage panel={coverPanel} index={coverIndex} onUnavailable={nextCover} />
         {teaser>=0 && !live && <LivePreview panel={panels[teaser]} index={teaser}/>}
-        <div className="manga-cover-label"><b>生漫</b><span>SHENGMAN / ORIGINAL</span></div>
+        <div className="manga-cover-label"><b>生漫</b><span>{brand}</span></div>
         <div className="manga-cover-copy">
           {titleHeading}
           <p>{pages.length} 页 · {panels.length} 格</p>
         </div>
       </section>}
-    {pages.map(group => <section className="sm-chapter" key={group.page} aria-label={`漫画第 ${group.page} 页`}>
-      <div className="sm-page-number"><b>{String(group.page).padStart(2, '0')}</b><span>PAGE</span></div>
+    {pages.map(group => <section className="sm-chapter" key={group.page} aria-label={`${film ? '电影' : '漫画'}第 ${group.page} 页`}>
+      <div className="sm-page-number"><b>{String(group.page).padStart(2, '0')}</b><span>{film ? 'REEL' : 'PAGE'}</span></div>
       <div className="sm-grid">
         {group.panels.map(item => <PanelCell styleId={titleStyleId} key={item.panel.id} {...item} {...actions}
           editable={editing} active={live === item.panel.id} setLive={setLive} />)}
       </div>
     </section>)}
-    <footer className="manga-finish"><b>完</b><span>生漫 · 把生活画成漫画</span></footer>
+    <footer className="manga-finish"><b>完</b><span>{film ? '生漫 · 把生活拍成电影' : '生漫 · 把生活画成漫画'}</span></footer>
   </div>
 }

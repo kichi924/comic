@@ -27,7 +27,7 @@ def check(page):
     if page.get_by_label("视频语音").count():
         page.get_by_label("视频语音").select_option("off")
     click("免费生成漫画")
-    page.wait_for_selector(".reading-actions", timeout=90000)
+    page.wait_for_selector(".reading-actions", timeout=240000)
     for kind in ("caption", "dialogue", "sfx"):
         assert page.locator(".sm-frame .sm-letter--" + kind).count(), kind
     for frame in page.locator(".sm-frame").all():

@@ -1,6 +1,7 @@
 import { ART_FONT, glyphTransform, soundInk, titleInk, type InkArt } from './ink-art'
 import type { ComicPanel } from '@/types'
 import { buildComicPages, letteringLines, type Lettering } from './overlay-layout'
+import { isFilmStyle } from './styles'
 import { speechBubblePath, SPEECH_BUBBLE_HEIGHT, SPEECH_BUBBLE_WIDTH } from './speech-bubble'
 
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -23,6 +24,12 @@ function artMarkup(art: InkArt, id: string) {
 function lettering(item: Lettering, index: number, styleId: string) {
   const { kind, rect, width, height, bubble } = item
   const parts = ['<g transform="translate(' + Number(rect.x) + ' ' + Number(rect.y) + ')">']
+  if (item.subtitle) {
+    const { color, weight } = item.subtitle
+    return parts[0] + letteringLines(item).map(line =>
+      `<text x="${line.x}" y="${line.y}" text-anchor="middle" font-size="${line.fontSize}" font-weight="${weight}" fill="${color}">${escape(line.text)}</text>`
+    ).join('') + '</g>'
+  }
   if (kind === 'caption') {
     parts.push('<rect x="3" y="3" width="'+(width-6)+'" height="'+(height-6)+'" fill="#fffdf3" stroke="#161514" stroke-width="5"/>',
       '<rect x="6" y="6" width="12" height="'+(height-12)+'" fill="#ffdb31"/>')
@@ -65,21 +72,28 @@ export function shareDocument(url: string, origin: string, panels: Printable[], 
   const headline = `<svg viewBox="0 0 ${art.width} ${art.height}"><title>${safeTitle}</title>${artMarkup(art, 'headline')}</svg>`
   const home = parsed.origin
   const reader = home+'/?share='+token
-  const pages = buildComicPages(panels.map(forLayout))
+  const film = isFilmStyle(style)
+  const pages = buildComicPages(panels.map(forLayout), style)
   const images = pages.map(group => {
     const cells = group.panels.map(({panel, layout, index})=>{
       const { width, height } = layout.frame
       const src = home+'/api/jobs/share/'+token+'/asset/'+index
       const wide = panel.layout==='half'?'half':'full'
-      return '<section class="'+wide+'" style="aspect-ratio:'+width+'/'+layout.height+'">'+
-        '<img alt="第 '+(index+1)+' 格" src="'+src+'" style="height:'+100*height/layout.height+'%">'+
+      const screen = layout.screen
+      const still = `<img alt="第 ${index + 1} 格" src="${src}"`
+      const picture = screen
+        ? `<div class="screen" style="top:${100*screen.y/height}%;height:${100*screen.height/height}%">` +
+          (screen.fit === 'contain' ? `<img alt="" class="glow" src="${src}">` : '') +
+          `${still} style="object-fit:${screen.fit};object-position:50% ${screen.position}%"></div>`
+        : `${still} style="height:${100*height/layout.height}%">`
+      return '<section class="'+wide+'" style="aspect-ratio:'+width+'/'+layout.height+'">'+picture+
         '<svg viewBox="0 0 '+width+' '+layout.height+'" dominant-baseline="central">'+layout.lettering.map(item=>lettering(item, index, style)).join('')+'</svg></section>'
     })
-    return '<h2>'+String(Number(group.page)).padStart(2,'0')+'　PAGE</h2><article>'+cells.join('')+'</article>'
+    return '<h2>'+String(Number(group.page)).padStart(2,'0')+'　'+(film?'REEL':'PAGE')+'</h2><article>'+cells.join('')+'</article>'
   }).join('')
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>'+safeTitle+' · 生漫</title>'+
     `<style>
-    @font-face{font-family:"ZCOOL KuaiLe";src:url("${home}/fonts/zcool-kuaile/regular.woff2") format("woff2");font-weight:400;font-display:swap}
+    @font-face{font-family:"Ma Shan Zheng";src:url("${home}/fonts/ma-shan-zheng/regular.woff2") format("woff2");font-weight:400;font-display:swap}
     *{box-sizing:border-box}body{max-width:640px;margin:auto;background:#fffdf7;color:#161514;font:16px system-ui;padding:18px 16px 96px}
     header,footer,h2{display:flex;align-items:center;justify-content:space-between;gap:10px}
     strong,footer{background:#ffda24}strong{border:2px solid;border-radius:20px;padding:4px 12px}
@@ -93,7 +107,14 @@ export function shareDocument(url: string, origin: string, panels: Printable[], 
     section svg{position:absolute;inset:0;width:100%;height:100%;font:800 16px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
     a{color:inherit;font-weight:bold;text-decoration:none}footer{position:fixed;bottom:0;left:0;right:0;padding:16px 10px calc(16px + env(safe-area-inset-bottom));justify-content:space-evenly;font-size:14px;border-top:2px solid}
     footer a:last-child{background:#161514;color:white;padding:10px 14px;border-radius:32px}
-    </style></head><body>`+
+    .cinema{background:#171818;color:#f3ede4}.cinema small{color:#d7cabb}
+    .cinema strong,.cinema footer{background:#e5caa1;color:#161514}
+    .cinema h2{color:#e5caa1}.cinema h2:after{background:#49453f}
+    .cinema section{background:black;container-type:inline-size}.cinema section:after{border:none}
+    .screen{position:absolute;width:100%;overflow:hidden}
+    .screen img{position:absolute;inset:0;height:100%}
+    .screen .glow{object-fit:cover;filter:blur(2cqw) brightness(.52);transform:scale(1.16)}
+    </style></head><body${film ? ' class="cinema"' : ''}>`+
     '<header><strong>生漫</strong><a href="'+reader+'">打开在线版 ↗</a></header><h1>'+headline+'</h1><small>图片需联网加载，撤销分享后不再提供。Live 原片回放请打开在线版。</small><main>'+images+'</main>'+
     '<footer><a href="'+reader+'">打开原作，去点赞</a><a href="'+home+'/login?mode=register&amp;ref='+token+'">注册生漫，制作同款</a></footer></body></html>'
 }

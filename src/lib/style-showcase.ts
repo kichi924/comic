@@ -28,7 +28,9 @@ export function styleConfirmationState(step: number, busy: boolean, dirty: boole
 export function readStyleChoice(): StyleChoice {
   try {
     const saved = JSON.parse(localStorage.getItem(STYLE_CHOICE_KEY) || 'null')
-    if (saved?.selected && (saved.creationMode === 'faithful' || saved.creationMode === 'redraw')) return saved
+    // Each new visit starts with a free visual style. Paid generation requires an explicit selection.
+    if (saved?.selected && STYLES.some(item=>item.id===saved.style) && AI_STYLES.some(item=>item.id===saved.aiStyle))
+      return { ...saved, creationMode:'faithful' }
   } catch { /* 无存储权限时仍可在本次会话选择 */ }
   return { selected: false, creationMode: 'faithful', style: 'manga', aiStyle: 'ghibli' }
 }

@@ -15,6 +15,7 @@ import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { walletFor } from "./credits";
 import { BILLING, CREDIT_PACKAGES } from "@contracts/comic-rules";
 import { jobsRoutes } from "./jobs";
+import { inkRoutes, inkEnabled } from "./ink";
 import { rememberServerError, serverErrorReport } from "./error-reports";
 import { currentRequestId } from "./lib/requestcontext";
 import { cleanupOperationLogs, jobIdFromPath, operationTrace, requestStage, writeOperationLog } from "./operation-logs";
@@ -105,6 +106,7 @@ app.use("/api/trpc/*", async (c) => {
   });
 });
 app.route("/api/jobs", jobsRoutes);
+app.route("/api/ink", inkRoutes);
 app.get("/api/site-skin", async c => {
   c.header("Cache-Control", "no-store");
   return c.json(await websiteSkin());
@@ -114,6 +116,7 @@ app.get("/api/capabilities", c => {
   c.header("Cache-Control", "no-store");
   return c.json({
     ai,
+    ink: inkEnabled,
     redraw: Boolean(ai && process.env.KIMI_STORAGE_RESOURCE_ID && !process.env.COMIC_MEDIA_DIR),
     asr: process.env.ASR_ZH_LOCAL === "true" || process.env.ASR_ENABLED !== "false",
     zhLocal: process.env.ASR_ZH_LOCAL === "true",

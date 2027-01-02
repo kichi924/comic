@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny'
 import type { ComicPanel } from '@/types'
-import { STYLES, type StyleId } from '@/lib/styles'
+import { STYLES, LEGACY_STYLES, isFilmStyle, type StyleId } from '@/lib/styles'
 import { canvasToJpeg, stylizeFrame } from '@/lib/comic'
 import { measure } from '@/lib/video'
 import { clamp, dragCrop, drawCrop, liveWindow, originalCrop } from '@/lib/frame-studio'
@@ -176,7 +176,7 @@ export function FrameStudio({ file, panel, index, styleId, onApply, onClose }: P
     setError('无法播放原片预览，仍可调整和替换截图。')
   }, [])
   const ready = !!frame && frame.time === time && !fault
-  const styleName = STYLES.find(item => item.id === styleId)?.name
+  const styleName = [...STYLES,...LEGACY_STYLES].find(item => item.id === styleId)?.name
   useEffect(() => {
     const modal = dialog.current!
     const overflow = document.body.style.overflow
@@ -441,7 +441,7 @@ export function FrameStudio({ file, panel, index, styleId, onApply, onClose }: P
         {error && <div role="alert">{error}</div>}
         <button disabled={!ready || busy} onClick={() => render(false)}>
           <ScanLine size={17} />
-          {preview ? '看截图' : '预览漫画'}
+          {preview ? '看截图' : isFilmStyle(styleId) ? '预览胶片' : '预览漫画'}
         </button>
         <button disabled={!ready || busy} onClick={() => render(true)}>
           <Check size={17} />

@@ -1,7 +1,7 @@
 {
   "name": "shengman-web",
   "private": true,
-  "version": "81.0.0-rc.1",
+  "version": "82.0.0-rc.1",
   "type": "module",
   "scripts": {
     "predev": "sh scripts/prepare-face.sh",
@@ -18,7 +18,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:migrate:dist": "node dist/migrate.js",
-    "build:server": "NODE_PATH=$PWD/node_modules esbuild api/boot.ts db/migrate.ts --platform=node --bundle --format=esm --outdir=dist --entry-names=[name] --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\" && mkdir -p dist/migrations && cp -R db/migrations/. dist/migrations/"
+    "build:server": "NODE_PATH=$PWD/node_modules esbuild api/boot.ts db/migrate.ts --platform=node --bundle --format=esm --outdir=dist --entry-names=[name] --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\" && mkdir -p dist/migrations && cp -R db/migrations/. dist/migrations/ && esbuild api/ink-worker.mjs --platform=node --bundle --format=esm --outdir=dist && cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm dist/"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "2.0.78",

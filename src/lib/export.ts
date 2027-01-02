@@ -1,5 +1,6 @@
 import type { ComicPanel } from '@/types'
-import { buildComicPages, COMIC_EXPORT_GAP, COMIC_EXPORT_MARGIN, COMIC_EXPORT_WIDTH, LETTER_FONT, letteringLines, type ComicPage, type Lettering } from './overlay-layout'
+import { buildComicPages, COMIC_EXPORT_GAP, COMIC_EXPORT_MARGIN, COMIC_EXPORT_WIDTH, LETTER_FONT, letteringLines, posterFocus, type CinemaScreen, type ComicPage, type Lettering } from './overlay-layout'
+import { isFilmStyle } from './styles'
 import { paintInk, soundInk, titleInk } from './ink-art'
 import { emphasisKind } from '@contracts/comic-rules'
 import { hasDisplayableComicImage } from './comic'
@@ -88,14 +89,42 @@ function drawScreentone(ctx: CanvasRenderingContext2D, box: Box) {
   ctx.restore()
 }
 
-function drawPanelImage(ctx: CanvasRenderingContext2D, im: HTMLImageElement, box: Box, cover = false) {
+function drawPanelImage(ctx: CanvasRenderingContext2D, im: HTMLImageElement, box: Box, cover = false, focus = { x: .5, y: .5 }) {
   const { x, y, w, h } = box
   const scale = (cover ? Math.max : Math.min)(w / im.naturalWidth, h / im.naturalHeight)
   const dw = im.naturalWidth * scale, dh = im.naturalHeight * scale
   ctx.save()
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip()
   if (!cover && (dw < w - .5 || dh < h - .5)) drawScreentone(ctx, box)
-  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+  ctx.drawImage(im, x + (w - dw) * focus.x, y + (h - dh) * focus.y, dw, dh)
+  ctx.restore()
+}
+
+function drawFilmFrame(ctx: CanvasRenderingContext2D, im: HTMLImageElement, box: Box, screen: CinemaScreen) {
+  ctx.save()
+  ctx.fillStyle = '#000'
+  ctx.fillRect(box.x, box.y, box.w, box.h)
+  const { x, w } = box
+  const y = box.y + screen.y, h = screen.height
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip()
+  const cover = screen.fit === 'cover'
+  const scale = (cover ? Math.max : Math.min)(w / im.naturalWidth, h / im.naturalHeight)
+  const dw = im.naturalWidth * scale, dh = im.naturalHeight * scale
+  if (!cover) {
+    // A downsampled backing also works on browsers without canvas filters.
+    const tile = document.createElement('canvas')
+    tile.width = 32; tile.height = Math.round(h * tile.width / w)
+    const soft = tile.getContext('2d')
+    if (soft) {
+      drawPanelImage(soft, im, { x: 0, y: 0, w: tile.width, h: tile.height }, true)
+      ctx.save()
+      ctx.globalAlpha = .52
+      ctx.filter = 'blur(18px)'
+      ctx.drawImage(tile, x - w * .08, y - h * .08, w * 1.16, h * 1.16)
+      ctx.restore()
+    }
+  }
+  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) * screen.position / 100, dw, dh)
   ctx.restore()
 }
 
@@ -105,6 +134,17 @@ function drawLettering(ctx: CanvasRenderingContext2D, item: Lettering, box: Box,
   const { rect, width, height, kind, bubble } = item
   ctx.save()
   ctx.translate(box.x + rect.x, box.y + rect.y)
+  if (item.subtitle) {
+    ctx.fillStyle = item.subtitle.color
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    for (const line of letteringLines(item)) {
+      ctx.font = `${item.subtitle.weight} ${line.fontSize}px ${LETTER_FONT}`
+      ctx.fillText(line.text, line.x, line.y)
+    }
+    ctx.restore()
+    return
+  }
   ctx.lineJoin = 'round'
   ctx.strokeStyle = '#161514'
   if (kind === 'caption') {
@@ -161,16 +201,25 @@ export function exportTarget(origin: string, shareUrl?: string) {
 }
 
 export const COMIC_COVER_HEIGHT = 960
+const FILM_COVER_HEIGHT = COMIC_EXPORT_WIDTH * 9 / 16
 const FOOTER_HEIGHT = 360
 
-function drawFooter(ctx: CanvasRenderingContext2D, y: number, target: string) {
+function drawFooter(ctx: CanvasRenderingContext2D, y: number, target: string, film: boolean) {
   const { modules } = QRCode.create(target, { errorCorrectionLevel: 'M' })
-  ctx.fillStyle = '#ffe344'; ctx.fillRect(0, y, COMIC_EXPORT_WIDTH, FOOTER_HEIGHT)
+  ctx.fillStyle = film ? '#e5caa1' : '#ffe344'; ctx.fillRect(0, y, COMIC_EXPORT_WIDTH, FOOTER_HEIGHT)
   ctx.fillStyle = '#161514'; ctx.fillRect(0, y, COMIC_EXPORT_WIDTH, 6)
   ctx.font = `950 82px ${LETTER_FONT}`; ctx.fillText('生漫', 54, y + 125)
   ctx.font = '800 30px monospace'; ctx.fillText('SHENGMAN', 245, y + 118)
   ctx.font = `700 41px ${LETTER_FONT}`
-  ctx.fillText(target.includes('?share=') ? '扫码看原作，做你的漫画' : '扫码注册，把视频变成漫画', 54, y + 220)
+  const work = film ? '电影' : '漫画'
+  const {hostname}=new URL(target)
+  if (['localhost','127.0.0.1','[::1]'].includes(hostname)) {
+    ctx.fillText('把你的视频变成' + work,54,y+220)
+    ctx.font='600 30px monospace'
+    ctx.fillText(film?'SHENGMAN / CINEMA':'SHENGMAN / MANGA',54,y+285)
+    return
+  }
+  ctx.fillText(target.includes('?share=') ? '扫码看原作，做你的' + work : '扫码注册，把视频变成' + work, 54, y + 220)
   ctx.font = '600 32px monospace'; ctx.fillText(new URL(target).host, 54, y + 285, 630)
   // Rasterize each module on integer output pixels, preserving a 4-module quiet zone.
   const scale = ctx.getTransform().a
@@ -187,7 +236,27 @@ function drawFooter(ctx: CanvasRenderingContext2D, y: number, target: string) {
   ctx.restore()
 }
 
-function drawCover(ctx: CanvasRenderingContext2D, title: string, im: HTMLImageElement, styleId?: string) {
+function drawPoster(ctx: CanvasRenderingContext2D, title: string, im: HTMLImageElement, panel: ComicPanel, styleId: string) {
+  const w = COMIC_EXPORT_WIDTH, h = FILM_COVER_HEIGHT
+  drawPanelImage(ctx, im, { x: w * .38, y: 0, w: w * .62, h }, true, posterFocus(panel))
+  const shade = ctx.createLinearGradient(0, 0, w, 0)
+  shade.addColorStop(.38, '#111516')
+  shade.addColorStop(.74, '#11151600')
+  ctx.fillStyle = shade; ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = '#e5caa1'; ctx.fillRect(54, 55, 116, 57)
+  ctx.fillStyle = '#161514'; ctx.font = `900 36px ${LETTER_FONT}`; ctx.fillText('生漫', 76, 96)
+  ctx.fillStyle = '#fff'; ctx.font = '700 26px monospace'; ctx.fillText('SHENGMAN / CINEMA', 192, 92)
+  const art = titleInk(title, styleId)
+  const scale = w * .56 / art.width
+  ctx.save()
+  ctx.translate(w * .03, (h - art.height * scale) / 2)
+  ctx.scale(scale, scale)
+  paintInk(ctx, art)
+  ctx.restore()
+}
+
+function drawCover(ctx: CanvasRenderingContext2D, title: string, im: HTMLImageElement, panel: ComicPanel, styleId?: string) {
+  if (isFilmStyle(styleId)) return drawPoster(ctx, title, im, panel, styleId)
   drawPanelImage(ctx, im, { x: 0, y: 0, w: COMIC_EXPORT_WIDTH, h: COMIC_COVER_HEIGHT }, true)
   const shade = ctx.createLinearGradient(0, 0, 0, COMIC_COVER_HEIGHT)
   shade.addColorStop(0, 'rgba(10,10,12,.26)'); shade.addColorStop(.4, 'rgba(10,10,12,.04)'); shade.addColorStop(1, 'rgba(10,10,12,.86)')
@@ -206,7 +275,7 @@ function drawCover(ctx: CanvasRenderingContext2D, title: string, im: HTMLImageEl
 
 function planVolume(pages: ComicPage[]) {
   const placements: (ComicPage['panels'][number] & { box: Box })[] = []
-  let y = COMIC_COVER_HEIGHT + 26
+  let y = (pages[0]?.panels[0]?.layout.screen ? FILM_COVER_HEIGHT : COMIC_COVER_HEIGHT) + 26
   const labels = []
   for (const page of pages) {
     labels.push({ page: page.page, y: y + 43 })
@@ -228,6 +297,7 @@ function planVolume(pages: ComicPage[]) {
 
 async function renderVolume(title: string, pages: ComicPage[], target: string, styleId?: string) {
   const { labels, placements, height } = planVolume(pages)
+  const film = isFilmStyle(styleId)
   // Keep both dimensions and decoded area within mobile canvas limits.
   const scale = Math.min(1, 16300 / height, Math.sqrt(15_900_000 / (COMIC_EXPORT_WIDTH * height)))
   const canvas = document.createElement('canvas')
@@ -237,24 +307,27 @@ async function renderVolume(title: string, pages: ComicPage[], target: string, s
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('浏览器画布不可用，请释放内存再试')
     ctx.scale(scale, scale)
-    ctx.fillStyle = '#fffdf7'; ctx.fillRect(0, 0, COMIC_EXPORT_WIDTH, height)
+    ctx.fillStyle = film ? '#171818' : '#fffdf7'; ctx.fillRect(0, 0, COMIC_EXPORT_WIDTH, height)
     let recoveredCount = 0
     // Decode one image at a time. The cover reuses the first image.
     for (const { panel, layout, index, box } of placements) {
       const loaded = await exportPanelImage(panel, index)
       if (loaded.recovered) recoveredCount += 1
-      if (index === placements[0].index) drawCover(ctx, title, loaded.image, styleId)
-      drawPanelImage(ctx, loaded.image, box)
+      if (index === placements[0].index) drawCover(ctx, title, loaded.image, panel, styleId)
+      if (layout.screen) drawFilmFrame(ctx, loaded.image, box, layout.screen)
+      else {
+        drawPanelImage(ctx, loaded.image, box)
+        drawImpact(ctx, panel, box)
+        if (layout.height > box.h) drawScreentone(ctx, { ...box, y: box.y + box.h, h: layout.height - box.h })
+        ctx.strokeStyle = '#161514'; ctx.lineWidth = panel.layout === 'breakout' ? 11 : 6
+        ctx.strokeRect(box.x, box.y, box.w, layout.height)
+      }
       loaded.image.src = ''
-      drawImpact(ctx, panel, box)
-      if (layout.height > box.h) drawScreentone(ctx, { ...box, y: box.y + box.h, h: layout.height - box.h })
-      ctx.strokeStyle = '#161514'; ctx.lineWidth = panel.layout === 'breakout' ? 11 : 6
-      ctx.strokeRect(box.x, box.y, box.w, layout.height)
       layout.lettering.forEach(item => drawLettering(ctx, item, box, styleId))
     }
-    ctx.font = 'bold 29px monospace'; ctx.fillStyle = '#161514'
-    for (const label of labels) ctx.fillText(`${String(label.page).padStart(2, '0')}  PAGE`, COMIC_EXPORT_MARGIN, label.y)
-    drawFooter(ctx, height - FOOTER_HEIGHT, target)
+    ctx.font = 'bold 29px monospace'; ctx.fillStyle = film ? '#e5caa1' : '#161514'
+    for (const label of labels) ctx.fillText(`${String(label.page).padStart(2, '0')}  ${film ? 'REEL' : 'PAGE'}`, COMIC_EXPORT_MARGIN, label.y)
+    drawFooter(ctx, height - FOOTER_HEIGHT, target, film)
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value?.type === 'image/jpeg' ? resolve(value) : reject(new Error('JPG 编码失败，请减少页数后重试')), 'image/jpeg', .94))
     return { blob, width: canvas.width, height: canvas.height, recoveredCount }
   } finally {
@@ -263,23 +336,24 @@ async function renderVolume(title: string, pages: ComicPage[], target: string, s
 }
 
 async function downloadComic(title: string, panels: ComicPanel[], byPage: boolean, styleId?: string, shareUrl?: string) {
-  const pages = buildComicPages(panels)
+  const pages = buildComicPages(panels, styleId)
   if (!pages.length || pages.length > 15 || pages.some(page => page.panels.length < 2 || page.panels.length > 5)) throw new Error('每页必须为 2–5 格，全片最多 15 页')
   // The reader loads the same bundled face on demand. Slow or unavailable
   // fonts must never block a download indefinitely.
   if (document.fonts) await Promise.race([
-    document.fonts.load('400 100px "ZCOOL KuaiLe"').catch(() => undefined),
+    document.fonts.load('400 100px "Ma Shan Zheng"').catch(() => undefined),
     new Promise(resolve => window.setTimeout(resolve, 3500)),
   ])
   styleId ||= panels.find(panel => panel.redrawStyle)?.redrawStyle || 'noir'
   const target = exportTarget(window.location.origin, shareUrl)
   const volumes = byPage || planVolume(pages).height > 16_300 ? pages.map(page => [page]) : [pages]
-  const name = (title.trim() || '我的漫画').replace(/[<>:"/\\|?*]/g, '_')
+  const displayTitle = title.trim() || (isFilmStyle(styleId) ? '我的电影' : '我的漫画')
+  const name = displayTitle.replace(/[<>:"/\\|?*]/g, '_')
   const files: Record<string, Uint8Array> = {}
   let single: Blob | undefined
   let recoveredCount = 0, width = 0, height = 0
   for (const [index, group] of volumes.entries()) {
-    const result = await renderVolume(title || '我的漫画', group, target, styleId)
+    const result = await renderVolume(displayTitle, group, target, styleId)
     if (volumes.length === 1) single = result.blob
     else files[`${String(index + 1).padStart(2, '0')}-${name}.jpg`] = new Uint8Array(await result.blob.arrayBuffer())
     recoveredCount += result.recoveredCount

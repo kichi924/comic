@@ -34,11 +34,11 @@ afterEach(() => {
 })
 
 describe('v1 全风格定义与提示词冲突', () => {
-  it('界面六种 AI 风格与服务端白名单一一对应，本地十一种风格不混入', () => {
+  it('界面六种 AI 风格与服务端白名单一一对应，免费日漫和胶片不混入', () => {
     expect(AI_STYLES.map(item => item.id).sort()).toEqual([...AI_STYLE_IDS].sort())
-    expect(STYLES).toHaveLength(11)
+    expect(STYLES).toHaveLength(12)
     expect(STYLE_SHOWCASE.filter(item => item.creationMode === 'redraw')).toHaveLength(6)
-    expect(STYLE_SHOWCASE.filter(item => item.creationMode === 'faithful')).toHaveLength(11)
+    expect(STYLE_SHOWCASE.filter(item => item.creationMode === 'faithful')).toHaveLength(12)
     const aiPreviews = STYLE_SHOWCASE.filter(item => item.creationMode === 'redraw').map(styleShowcaseImage)
     expect(new Set(aiPreviews).size).toBe(6)
     expect(aiPreviews.every(path => !path.includes('/local-'))).toBe(true)

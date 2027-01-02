@@ -181,3 +181,43 @@ body:has(.sm-studio,.login-entry,.shared-page) .error-log-widget:not(.has-error)
 .sm-portrait-compare i::after {content:'‹ ›';position:absolute;top:55%;left:1px;transform:translate(-50%,-50%);display:grid;place-items:center;background:white;width:33px;height:33px;border-radius:50%;font:700 22px/1 system-ui;box-shadow:0 1px 7px #3219324d;color:#282127}
 .sm-dialog .sm-portrait-compare input[type=range] {position:absolute;inset:0;margin:0;padding:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
 .sm-portrait-compare:focus-within {outline:3px solid currentColor;outline-offset:2px}
+
+/* A wide crop keeps the character and the scene visible on the same card. */
+.sm-rail.sm-anime .sm-tile, .sm-rail.sm-films .sm-tile {width:calc((100% - 54px)/4);aspect-ratio:1.45}
+.sm-rail.sm-films .sm-tile{aspect-ratio:16/9;background:#080809}
+.sm-rail.sm-films .sm-tile img{height:80%;top:10%;object-position:50% 35%}
+.sm-rail .sm-zoom {display:grid;top:auto;bottom:8px;right:8px;width:34px;height:34px;background:#17151b80;border:1px solid #ffffff7d;color:white}
+.sm-rail .sm-zoom:hover,.sm-rail .sm-zoom:focus-visible {background:#15151b;outline:2px solid white}
+.sm-dialog.sm-preview {width:min(92vw,690px)}
+.sm-dialog .sm-portrait-compare {width:100%;aspect-ratio:16/9}
+.sm-preview .sm-portrait-compare img {max-height:none}
+@media(max-width:930px){
+ .sm-rail.sm-anime .sm-tile, .sm-rail.sm-films .sm-tile {width:38%}
+}
+@media(max-width:620px){
+ .sm-rail.sm-anime .sm-tile, .sm-rail.sm-films .sm-tile {width:63%;min-width:178px}
+ .sm-rail.sm-anime .sm-tile{aspect-ratio:1.22}
+ .sm-tabs button{white-space:nowrap}
+ .sm-dialog .sm-portrait-compare {border-radius:9px}
+}
+.sm-ink-settings {padding:12px 14px;border-radius:13px;background:color-mix(in srgb,var(--tint,#8d445b) 7%,white);color:#493943;font-size:13px;line-height:1.6}
+.sm-ink-settings label {display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:650;margin:0}
+.sm-ink-settings p {font-size:12px;color:#685b61;margin:7px 0 0;line-height:1.6}
+.sm-ink-settings select {background:white;border-radius:9px;border:1px solid #c4bbbd;padding:6px;width:65%}
+.sm-ink-settings button {display:flex;align-items:center;gap:5px;color:var(--tone,#733748);font-weight:650;border:1px solid #e6d7de;background:white;border-radius:18px;padding:5px 12px;margin-top:7px}
+.sm-editor-preview {max-width:440px;margin:0 auto}
+.sm-editor-preview .sm-portrait-compare {width:100%;aspect-ratio:16/9}
+.sm-editor-preview input[type=range] {position:absolute;inset:0;margin:0;padding:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.style-sheet .style-mode-cards>button {min-height:76px}
+.style-sheet .style-modal-rail img {aspect-ratio:1.5;object-fit:cover}
+.sm-preview .sm-close {z-index:3}
+.style-sheet .sm-ink-settings {margin-bottom:14px}
+.style-sheet .sm-ink-settings p {margin:6px 0 0;font-size:12px;line-height:1.55}
+.style-sheet .sm-ink-settings label {display:flex;align-items:center;margin:0}
+.style-sheet .sm-ink-settings select {width:65%;margin:0}
+.style-sheet .style-all-groups .style-modal-rail>button {flex-basis:clamp(152px,46%,245px)}
+.style-sheet .style-modal-rail>button:before {display:none}
+.style-sheet .style-modal-rail span {gap:0;padding:8px 10px}
+.style-sheet .style-modal-rail small {display:none}
+.style-sheet .style-modal-rail b {font-size:14px}
+.style-sheet .style-modal-rail em {font-size:11px}

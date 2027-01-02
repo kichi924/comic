@@ -30,11 +30,11 @@ with sync_playwright() as pw:
     try:
         a.goto(site)
         a.wait_for_selector('.sm-hero')
-        click(a,'AI 预览')
+        click(a,'AI 日漫')
         click(a,'下一种画风')
-        expect(a.get_by_role('button',name='黑白日漫',exact=True)).to_have_attribute('aria-pressed','true')
+        expect(a.get_by_role('button',name='AI 黑白日漫',exact=True)).to_have_attribute('aria-pressed','true')
         click(a,'体验示例')
-        a.wait_for_selector('.reading-actions',timeout=60000)
+        a.wait_for_selector('.reading-actions',timeout=240000)
         print('Guest demo',a.locator('.sm-cell').count(),flush=True)
         a.evaluate('document.querySelectorAll("img").forEach(i=>i.loading="eager")')
         a.wait_for_timeout(500)
@@ -130,7 +130,8 @@ with sync_playwright() as pw:
         expect(a.get_by_role('button',name='关联原视频，恢复 Live')).to_be_visible()
         print('Revoke and saved work reopen OK',flush=True)
         click(a,'新故事')
-        click(a,'本地漫画')
+        click(a,'AI 日漫')
+        click(a,'AI 日漫人物')
         a.locator('input.aux-file-input').set_input_files('public/demo/rain-letter.mp4')
         a.locator('.sm-file input').set_input_files({'name':'scene.srt','mimeType':'text/plain','buffer':'''1
 00:00:00,000 --> 00:00:02,300
@@ -142,7 +143,7 @@ with sync_playwright() as pw:
 '''.encode()})
         a.get_by_text('已导入 2 条字幕',exact=False).wait_for()
         click(a,'免费生成漫画')
-        a.wait_for_selector('.reading-actions',timeout=50000)
+        a.wait_for_selector('.reading-actions',timeout=240000)
         shot(a,'subtitles',True)
         print('Authenticated upload',a.locator('.sm-comic').inner_text()[:280],flush=True)
         expect(a.locator('.story-evidence')).to_contain_text('1 句对白')

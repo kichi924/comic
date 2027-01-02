@@ -1,7 +1,9 @@
 import { PersonalSkin } from '@/components/Appearance'
 import MemberCenter from '@/components/MemberCenter'
 import { StoryEvidence } from '@/components/StoryEvidence'
-import { Studio, StyleSelect } from '@/components/Studio'
+import { InkSettings } from '@/components/InkSettings'
+import type { InkEngine } from '@/lib/anime'
+import { Studio, StyleSelect, Compare } from '@/components/Studio'
 import { Published } from '@/components/Published'
 import { parseSubtitles } from '@/lib/subtitles'
 import { downloadShare } from '@/lib/share-file'
@@ -9,7 +11,7 @@ import { Brand } from '@/components/Brand'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowLeft, ArrowRight, Brush, Check, Clapperboard, Coins, Crown, CircleHelp, LoaderCircle, MoveHorizontal, Play, PenLine, Share2, UserRound, RefreshCw, Save, Settings2, Sparkles, Trash2, Upload, Volume2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { AI_STYLES, STYLES, type AiStyleId, type StyleId } from '@/lib/styles'
+import { isAnimeStyle, isFilmStyle, FILM_STYLES, type AiStyleId, type StyleId } from '@/lib/styles'
 import type { ComicPanel } from '@/types'
 import { ComicStrip } from '@/components/ComicStrip'
 import { ProcessingGate } from '@/components/ProcessingGate'
@@ -78,7 +80,9 @@ export default function Home() {
   const [help,setHelp]=useState(false)
   const [publishOpen,setPublishOpen]=useState(false)
   const [liveShare,setLiveShare]=useState(false)
-  const [capabilities,setCapabilities]=useState({ai:false,redraw:false,asr:false,zhLocal:false,privatePreview:false})
+  const [capabilities,setCapabilities]=useState({ai:false,redraw:false,ink:false,asr:false,zhLocal:false,privatePreview:false})
+  const [inkEngine,setInkEngine]=useState<InkEngine>('local')
+  const [retryInk,setRetryInk]=useState(false)
   const lastSignature=useRef('')
   const [localOnly,setLocalOnly]=useState(false)
   const [skipVoice,setSkipVoice]=useState<null | (()=>void)>(null)
@@ -172,10 +176,16 @@ export default function Home() {
   }
   const selectedPanel = panels[selected]
   const hasServerCheckpoint = Object.keys(savedCheckpoints).length > 0
-  const styleDirty = draftMode !== creationMode || (draftMode === 'faithful' ? draftStyle !== style : draftAiStyle !== aiStyle)
+  const draftFilm = draftMode==='faithful' && isFilmStyle(draftStyle)
+  const draftAnime = draftMode==='faithful' && isAnimeStyle(draftStyle)
+  const styles = STYLE_SHOWCASE.filter(item=>item.creationMode===draftMode && (draftMode==='redraw' || isFilmStyle(item.id)===draftFilm))
+  const draftSample = styles.find(item=>item.id===draftStyle)
+  const inkSettings=<InkSettings server={capabilities.ink} engine={inkEngine} change={setInkEngine}/>
+  const styleDirty = (retryInk && draftAnime) || draftMode !== creationMode || (draftMode === 'faithful' ? draftStyle !== style : draftAiStyle !== aiStyle)
   const styleConfirmation = styleConfirmationState(step, busy, styleDirty, draftMode)
   const locallyEdited = creationMode==='redraw' ? panels.filter(p=>p.timingEvidence==='手动选帧' && !p.redrawStatus).length : 0
   const failedRedrawCount = panels.filter(panel => panel.redrawStatus === 'degraded').length
+  const movie=creationMode==='faithful' && isFilmStyle(style)
   const currentStyleId = creationMode === 'redraw' ? aiStyle : style
   const overlayEditPanel = overlayEditor ? panels.find(panel => panel.id === overlayEditor.panelId) : undefined
   const overlayEditText = overlayEditPanel && overlayEditor ? overlayEditPanel[overlayEditor.kind] : ''
@@ -426,6 +436,8 @@ export default function Home() {
   const processVideo = async (file: File, demo = false) => {
     const creationMode = demo ? 'faithful' : chosenMode
     const style = chosenStyle
+    const engine = demo ? 'local' : inkEngine
+    setRetryInk(false)
     if (demo) {
       if(chosenMode==='redraw') toast.info('示例将使用免费的本地画风，云端重绘未启动。')
       commitStyleChoice('faithful',style,aiStyle)
@@ -550,7 +562,11 @@ export default function Home() {
         if (stylingStarted || creationMode !== 'faithful') return
         stylingStarted = true
         const concurrency = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4 ? 1 : 2
-        styledCandidates = stylizeFramesDetailed(chosen ?? (!demo && aiStory ? result.frames : basePanels), style, styledFrameCache.current, concurrency)
+        styledCandidates = stylizeFramesDetailed(chosen ?? (!demo && aiStory ? result.frames : basePanels), style, styledFrameCache.current, concurrency, engine,
+          isAnimeStyle(style) ? (done,total)=>{
+            setProgress(86+9*done/total)
+            setProgressLabel(`${engine==='server'?'云端':'本机'} AI 线稿 · 已绘制 ${done} / ${total} 格`)
+          } : undefined)
       }
       let understanding: UnderstandingResult | null = null
       if (activeJob.current && !demo && (creationMode === 'redraw' || aiStory)) {
@@ -558,7 +574,7 @@ export default function Home() {
         try {
           understanding = await understandInBackground(activeJob.current, result.duration, sourceHint, result.frames, audio, (value, label) => { setProgress(value); setProgressLabel(label) }, () => {
             mark('understanding_submitted')
-            if (creationMode === 'faithful' && style !== 'manga') startStyling()
+            if (creationMode === 'faithful' && !isAnimeStyle(style)) startStyling()
           })
         } catch (understandingError) {
           if (creationMode === 'redraw') basePanels = basePanels.map(panel => degradePanelToOriginal(panel, '画面理解未完成，未发起本格付费重绘'))
@@ -613,10 +629,11 @@ export default function Home() {
         completedPanels = understoodPanels.map(panel => degradePanelToOriginal(panel, panel.redrawError || '画面理解未完成，未发起本格付费重绘'))
         traceClientEvent('AI路径保持原片基础稿', { requestedStyle: aiStyle, recipeVersion: REDRAW_RECIPE_VERSION, panelCount: completedPanels.length, localFilterApplied: false, imageModelRequested: false }, 'warn')
       } else {
-        setProgress(86); setProgressLabel(understanding ? '正在合成分镜；单格滤镜失败会保留原帧' : style==='manga' ? '正在定位脸部、重画五官和铺设色块' : '正在绘制本地漫画')
-        startStyling(style === 'manga' ? understoodPanels : undefined)
+        setProgress(86)
+        setProgressLabel(isAnimeStyle(style) ? (engine==='server'?'正在请求云端 AI 绘制线稿':'正在加载本机 AI，绘制线稿和人物') : '正在合成分镜画面')
+        startStyling(isAnimeStyle(style) ? understoodPanels : undefined)
         const styled = await styledCandidates
-        traceClientEvent('本地漫画化处理完成', { requestedStyle: style, localFilterApplied: true, imageModelRequested: false, candidateCount: result.frames.length, failedCandidates: styled.failedIds.length })
+        traceClientEvent('本地漫画化处理完成', { requestedStyle: style, localFilterApplied: !isAnimeStyle(style), imageModelRequested: isAnimeStyle(style), inkEngine:engine, candidateCount: result.frames.length, failedCandidates: styled.failedIds.length })
         completedPanels = understoodPanels.map(panel => ({ ...panel, faceBox: styled.faceBoxes.get(panel.id) ?? styled.faceBoxes.get(panel.id.split("-panel-")[0]) ?? panel.faceBox, styledImage: styled.images.get(panel.id) || styled.images.get(panel.id.split("-panel-")[0]) || panel.image, styledImageKey: undefined }))
         if (styled.failedIds.length) toast.warning(`${styled.failedIds.length} 格图片读取失败，已保留原帧；其余画面已应用新风格`)
       }
@@ -624,8 +641,8 @@ export default function Home() {
       setPanels(completedPanels); mark('comic_render_complete'); setSelected(0); setProgress(96)
       void import('@/lib/draft-store').then(({ saveLocalDraft }) => saveLocalDraft(activeJob.current || `local:${fileSignature}`, { ...nextResult, panels: completedPanels }))
       if (!activeJob.current) {
-        setProgress(100); setStep(3); setSaveStatus('已在本机生成，点「保存作品」可同步到个人作品库')
-        toast.success('本机长漫已生成，可阅读和导出')
+        setProgress(100); setStep(3); setSaveStatus('作品已保存在本机，点「保存作品」可同步到个人作品库')
+        toast.success('作品已生成，可阅读和导出')
         return
       }
       setProgressLabel('正在分别保存漫画图片与分镜文字')
@@ -643,14 +660,16 @@ export default function Home() {
       styledFrameCache.current.clear()
       mark('save_complete')
       log.info('video processing summary', { jobId: activeJob.current || undefined, elapsedMs: Math.round(performance.now() - startedAt), extractedFrames: performance.getEntriesByName('shengman-frame-extracted').length, styledFrames: performance.getEntriesByName('shengman-frame-styled').length })
-      setProgress(100); setProgressLabel('完整作品与封面已保存'); setStep(3); if (!completedPanels.some(panel=>panel.redrawStatus==='degraded')) toast.success(understanding ? '长漫与标题封面已生成并保存' : '长漫已生成并保存；未使用云端 AI 分镜')
+      setProgress(100); setProgressLabel('完整作品与封面已保存'); setStep(3); if (!completedPanels.some(panel=>panel.redrawStatus==='degraded')) toast.success('长漫与标题封面已生成并保存')
     } catch (caught) {
       traceClientEvent('创作流程中断', { message: caught instanceof Error ? caught.message : '视频解析失败' }, 'error')
       const current = activeJob.current ? await apiFetch(`/api/jobs/${activeJob.current}`).catch(() => null) : null
       await patchJob(activeJob.current, { status: current?.status === 'failed' ? 'failed' : 'waiting_redraw', stage: '进度已保留，可从最近阶段继续', error: caught instanceof Error ? caught.message : '视频解析失败', checkpoint: { interruptedAt: new Date().toISOString() } }).catch(() => undefined)
       setError(caught instanceof Error ? caught.message : '视频解析失败，请重试')
       if (deliveredPanels.length) {
-        setPanels(deliveredPanels); setStep(3); setSaveStatus('流程部分中断；已完成的画面仍保留，可阅读和导出')
+        const unfinished=creationMode==='faithful' && isAnimeStyle(style) && deliveredPanels.some(p=>!p.styledImage)
+        setRetryInk(unfinished)
+        setPanels(deliveredPanels); setStep(3); setSaveStatus(unfinished?'日漫处理未完成，暂时显示原帧。点「换风格」切换运算方式后重试。':'处理中断，已完成的画面仍可阅读和导出')
       } else { setStep(0); setResumeNeeded(true) }
     } finally { setBusy(false);setSkipVoice(null) }
   }
@@ -668,6 +687,7 @@ export default function Home() {
     if (!resumeNeeded) {
       setSubtitles(undefined);setHint('');setAiStory(false)
     }
+    setInkEngine('local')
     setPending(file)
   }
   const loadDemo = async () => {
@@ -680,7 +700,7 @@ export default function Home() {
     finally {setDemoLoading(false)}
   }
   const openStyle = () => {
-    setDraftMode(creationMode); setDraftStyle(style); setDraftAiStyle(aiStyle)
+    setInkEngine('local'); setDraftMode(creationMode); setDraftStyle(style); setDraftAiStyle(aiStyle)
     setStyleOpen(true); setPanelOpen(false)
   }
   const importText = async (file?:File)=>{
@@ -710,7 +730,7 @@ export default function Home() {
     processingStarted.current = Date.now()
     setLocalOnly(draftMode==='faithful');setStyleOpen(false); setStep(1); setBusy(true); setError(''); setProgress(82)
     commitStyleChoice(draftMode, draftStyle, draftAiStyle)
-    setProgressLabel(draftMode === 'redraw' ? '确认新风格，准备逐格二维漫画重绘' : '确认新风格，正在本地重新漫画化')
+    setProgressLabel(draftMode === 'redraw' ? '确认新风格，准备逐格二维漫画重绘' : draftFilm ? '正在套印胶片与字幕' : inkEngine==='server'?'正在请求云端线稿':'正在绘制日漫线稿')
     try {
       if (!activeJob.current && draftMode === 'redraw') throw new Error('当前是本机恢复稿，AI 重绘需要先恢复云端任务；可先使用原影漫画化')
       let nextPanels: ComicPanel[]
@@ -720,12 +740,15 @@ export default function Home() {
         // 明确重新处理时不能复用旧图；恢复稿原字段为空时使用当前可读图片，全部失败则明确报错。
         styledFrameCache.current.clear()
         const sources = panels.map(panel => ({ id: panel.id, image: panel.image || panel.styledImage }))
-        const styled = await stylizeFramesDetailed(sources, draftStyle, styledFrameCache.current, 2)
-        traceClientEvent('本地漫画化处理完成', { requestedStyle: draftStyle, localFilterApplied: true, imageModelRequested: false, candidateCount: sources.length, failedCandidates: styled.failedIds.length })
+        const styled = await stylizeFramesDetailed(sources, draftStyle, styledFrameCache.current, 2, inkEngine, (done,total)=>{
+          setProgress(82+13*done/total)
+          setProgressLabel(`正在${draftFilm?'调色':'绘制'} · 已完成 ${done} / ${total} 格`)
+        })
+        traceClientEvent('本地漫画化处理完成', { requestedStyle: draftStyle, localFilterApplied: !draftAnime, imageModelRequested: draftAnime, inkEngine, candidateCount: sources.length, failedCandidates: styled.failedIds.length })
         nextPanels = panels.map(panel => ({ ...panel, faceBox: styled.faceBoxes.get(panel.id) ?? styled.faceBoxes.get(panel.id.split("-panel-")[0]) ?? panel.faceBox, styledImage: styled.images.get(panel.id) || styled.images.get(panel.id.split("-panel-")[0]) || panel.image || panel.styledImage, styledImageKey: undefined, redrawStatus: undefined, redrawError: undefined, redrawStyle: undefined, redrawRecipeVersion: undefined }))
         if (styled.failedIds.length) toast.warning(`${styled.failedIds.length} 格保留原帧，其余画面已明确应用新风格`)
       }
-      setPanels(nextPanels); setProgress(96); setProgressLabel('正在保存新风格图片与原有分镜文字')
+      setRetryInk(false); setPanels(nextPanels); setProgress(96); setProgressLabel('正在保存新风格图片与原有分镜文字')
       if (!activeJob.current) {
         const localResult = { title, hint, centralIdea, storyBeats, duration, creationMode: draftMode, redrawRecipeVersion: draftMode === 'redraw' ? REDRAW_RECIPE_VERSION : undefined, style: draftStyle, aiStyle: draftAiStyle, panels: nextPanels }
         void import('@/lib/draft-store').then(({ saveLocalDraft }) => saveLocalDraft(`local:${fileName || title}:${duration}`, localResult))
@@ -912,7 +935,7 @@ export default function Home() {
     <main className={step===0 ? 'sm-studio' : 'step-page '+(step===2?'step-page--canvas':'')}>
       {step===0 && <>
         {panels.length>0 && !busy && !resumeNeeded && <div className="sm-notice"><button onClick={readAgain}>继续阅读《{title}》 →</button></div>}
-        <Studio ready={capabilities.redraw} busy={busy||demoLoading||saving||authLoading} mode={creationMode} style={style} aiStyle={aiStyle} onStyle={commitStyleChoice} onUpload={()=>fileRef.current?.click()} onDrop={onUpload} onDemo={loadDemo} />
+        <Studio cloudInk={capabilities.ink} ready={capabilities.redraw} busy={busy||demoLoading||saving||authLoading} mode={creationMode} style={style} aiStyle={aiStyle} onStyle={commitStyleChoice} onUpload={()=>fileRef.current?.click()} onDrop={onUpload} onDemo={loadDemo} />
         {resumeNeeded && <section className="resume-card" aria-label="继续上次的故事"><span>{hasServerCheckpoint ? '故事接力 · 服务器进度已保存' : '故事接力 · 尚未取得阶段保存记录'}</span><h2>继续上次的故事</h2><div className="resume-file"><Save size={18} /><div><b>{fileName || '已保存的创作任务'}</b><small>{progressLabel || '已恢复最近保存阶段'} · {Math.round(progress)}%</small></div><strong>{hasServerCheckpoint ? '已保存' : '待核对'}</strong></div><p>{savedCheckpoints.understandingCompleteAt ? '故事理解与分镜已保存，可跳过重复理解。' : hasServerCheckpoint ? '已完成的阶段有服务器记录，不会从头重复已保存工作。' : '服务器已找到任务，但尚无可确认的阶段保存记录。'}原视频和音轨没有上传，需要你在本机重新选择同一文件。</p><button className="primary-action" onClick={() => fileRef.current?.click()} disabled={busy}><Upload size={17} />上传上次视频并继续</button></section>}
         {error && <div className="upload-error" role="alert"><p className="inline-error">{error}</p>{lastFile.current && <button className="secondary-action" onClick={() => lastFile.current && setPending(lastFile.current)} disabled={busy}><RefreshCw size={16} /> 从最近阶段重试</button>}{resumeNeeded && <button className="secondary-action" onClick={() => fileRef.current?.click()} disabled={busy}><Upload size={16} /> 选择同一视频继续</button>}</div>}
         {resumeNeeded && <button className="secondary-action" onClick={reset}>新建故事</button>}
@@ -921,7 +944,7 @@ export default function Home() {
       {step>0 && <div className="sm-back"><button onClick={()=>step===2?setStep(3):toStudio()}><ArrowLeft size={18}/>{step===2?'返回阅读':'返回创作台'}</button>
       {!lastFile.current && <button onClick={()=>reattach.current?.click()}>关联原视频，恢复 Live</button>}</div>}
       {step === 2 && <section className="storyboard-page canvas-workspace">
-        <header className="canvas-heading"><div><span>FINAL COMIC · LIVE EDIT</span><h1>{title}</h1><p>{pageCount(panels)} 页 · {panels.length} 格 · 点画面编辑台词，点「选帧」重选截图</p></div><button onClick={() => { setDetailsOpen(true); setPanelOpen(false); setStyleOpen(false) }}><Settings2 size={17} />故事</button></header>
+        <header className="canvas-heading"><div><span>FINAL COMIC · LIVE EDIT</span><h1>{title}</h1><p>{pageCount(panels)} 页 · {panels.length} 格 · {movie?'16∶9 宽银幕，点字幕编辑台词':'点画面编辑台词，点「选帧」重选截图'}</p></div><button onClick={() => { setDetailsOpen(true); setPanelOpen(false); setStyleOpen(false) }}><Settings2 size={17} />故事</button></header>
         <div className="canvas-tools"><button onClick={openStyle}><Brush size={16} /><span>换漫画画风</span><small>保留分镜文字</small></button><button onClick={applyMotionRecommendations}><Sparkles size={16} /><span>动态推荐</span><small>逐格重算</small></button>{failedRedrawCount > 0 && <button className="retry-redraw-action" onClick={() => void retryFailedRedraws()} disabled={busy}><RefreshCw size={16} /><span>重试未成功分镜</span><small>{failedRedrawCount} 格 · 成功格不重做</small></button>}</div>
         {error && <p className="inline-error" role="alert">{error}</p>}
         <ComicStrip title={title} panels={panels} styleId={currentStyleId} editable selectedId={selectedPanel?.id} onSelect={selectPanel} onReframe={reframe} onMoveOverlay={moveOverlay} onEditOverlay={openOverlayEditor} onToggleMotion={togglePanelMotion} onToggleSfx={togglePanelSfx} />
@@ -934,7 +957,7 @@ export default function Home() {
         {locallyEdited>0 && <p className="render-note">重新选帧的 {locallyEdited} 格已改用本机 AI 日漫人物，未发起付费重绘。</p>}
         <StoryEvidence panels={panels} audio={audioAnalysis}/>
         {saveStatus && <p className="render-note" role="status">{saveStatus}</p>}{error && <p className="inline-error" role="alert">{error}</p>}
-        <details className="reading-meta"><summary>作品与处理说明</summary><p>{creationMode === 'redraw' ? failedRedrawCount > 0 ? `有 ${failedRedrawCount} 格尚未完成 AI 重绘，仅这些格子保留原片；重试时成功格不会重做。` : '云端画格按原片构图重绘。重新选帧的画格使用本机画风。' : style==='manga' ? '日漫人物 · 本机 AI 定位五官，按原片表情绘制线条与色块。侧脸仅重绘可见眼部，未识别到脸的画格仅作赛璐璐处理。' : '画面经本地墨线、彩墨与网点处理，不调用图像生成模型。'} 对白、旁白和拟声词均为独立可编辑叙事层。</p></details>
+        <details className="reading-meta"><summary>作品与处理说明</summary><p>{creationMode === 'redraw' ? failedRedrawCount > 0 ? `有 ${failedRedrawCount} 格尚未完成 AI 重绘，仅这些格子保留原片；重试时成功格不会重做。` : '云端画格按原片构图重绘。重新选帧的画格使用本机画风。' : movie ? '电影胶片 · 本机调色，16∶9 宽银幕和底部字幕。' : isAnimeStyle(style) ? 'AI 日漫 · 根据画面绘制线稿，识别到清晰人脸时再按表情绘制五官。' : '画面经本地墨线、彩墨与网点处理。'} 对白、旁白和拟声词均为独立可编辑叙事层。</p></details>
         <div className="reading-actions">
           <button className="primary-action" disabled={saving} onClick={()=>{if (requireLogin()) setPublishOpen(true)}}><Share2 size={17}/>分享网页</button>
           <button disabled={saving} onClick={()=>{setShareUrl('');setStep(2)}}><PenLine size={17}/>编辑漫画</button>
@@ -942,17 +965,17 @@ export default function Home() {
       </section>}
     </main>
 
-    {overlayEditor && overlayEditPanel && <div className="overlay-editor-scrim" onClick={() => setOverlayEditor(null)}><section className="overlay-inline-editor" role="dialog" aria-modal="true" aria-label={`修改${overlayEditLabel}`} onClick={event => event.stopPropagation()}><header><b>修改{overlayEditLabel}</b><button onClick={() => setOverlayEditor(null)} aria-label="关闭文字编辑"><X size={18} /></button></header><label htmlFor="overlay-inline-input">{overlayEditLabel}<small>只改这一处；位置可在漫画上拖动</small></label><input id="overlay-inline-input" autoFocus value={overlayEditText} maxLength={overlayEditor.kind === 'caption' ? 28 : overlayEditor.kind === 'dialogue' ? 48 : 8} onChange={event => updateOverlayText(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setOverlayEditor(null) }} /><div><button className="text-delete" onClick={() => updateOverlayText('')}><Trash2 size={14} />清空</button><button className="primary-action" onClick={() => setOverlayEditor(null)}>完成</button></div></section></div>}
+    {overlayEditor && overlayEditPanel && <div className="overlay-editor-scrim" onClick={() => setOverlayEditor(null)}><section className="overlay-inline-editor" role="dialog" aria-modal="true" aria-label={`修改${overlayEditLabel}`} onClick={event => event.stopPropagation()}><header><b>修改{overlayEditLabel}</b><button onClick={() => setOverlayEditor(null)} aria-label="关闭文字编辑"><X size={18} /></button></header><label htmlFor="overlay-inline-input">{overlayEditLabel}<small>{movie?'字幕固定在黑边内':'只改这一处，可在漫画上拖动'}</small></label><input id="overlay-inline-input" autoFocus value={overlayEditText} maxLength={overlayEditor.kind === 'caption' ? 28 : overlayEditor.kind === 'dialogue' ? 48 : 8} onChange={event => updateOverlayText(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setOverlayEditor(null) }} /><div><button className="text-delete" onClick={() => updateOverlayText('')}><Trash2 size={14} />清空</button><button className="primary-action" onClick={() => setOverlayEditor(null)}>完成</button></div></section></div>}
 
     {step===2 && framing && selectedPanel && lastFile.current && <Suspense fallback={<div className="sm-shade">正在打开取景器…</div>}>
       <FrameStudio key={selectedPanel.id} file={lastFile.current} panel={selectedPanel} index={selected} styleId={creationMode==='redraw'?'manga':style} onApply={applyFrame} onClose={()=>setFraming(false)}/>
     </Suspense>}
     {step === 2 && panelOpen && selectedPanel && <div className="editor-scrim" onClick={event => event.target === event.currentTarget && setPanelOpen(false)}><section className="panel-editor" role="dialog" aria-modal="true" aria-label={`编辑第 ${selected + 1} 格`}><header><div><span>PANEL {String(selected + 1).padStart(2, '0')}</span><h2>这一格，怎么讲？</h2></div><button onClick={() => setPanelOpen(false)} aria-label="完成本格编辑"><X size={20} /></button></header><button className="frame-launch" onClick={()=>reframe(selected)}>
         <img src={selectedPanel.styledImage||selectedPanel.image} alt=""/><span><b>{lastFile.current?'重选画面与裁剪':'关联原视频后选帧'}</b><small>{selectedPanel.time.toFixed(2)} 秒 · 拖动时间轴，放大或调亮</small></span><Clapperboard size={18}/>
-      </button><div className="panel-editor-grid"><div className="shot-editor"><div className="editable-text-field"><label htmlFor="panel-caption">旁白</label>{selectedPanel.caption && <button type="button" className="text-delete" aria-label="删除旁白" onClick={() => updatePanel('caption', '')}><Trash2 size={14} />删除</button>}<textarea id="panel-caption" aria-label="旁白" value={selectedPanel.caption} maxLength={28} onChange={e => updatePanel('caption', e.target.value)} placeholder="没有介绍就留空，让画面自己说话" /></div><div className="editable-text-field"><label htmlFor="panel-dialogue">人物对白</label>{selectedPanel.dialogue && <button type="button" className="text-delete" aria-label="删除对白" onClick={() => updatePanel('dialogue','')}><Trash2 size={14} />删除</button>}<textarea id="panel-dialogue" aria-label="对白" value={selectedPanel.dialogue} maxLength={48} onChange={e => updatePanel('dialogue', e.target.value)} placeholder="输入台词，气泡会自动排版" /></div><label className="dialogue-tail-control">说话人<input type="text" aria-label="说话人" maxLength={12} value={selectedPanel.speaker || ''} placeholder="可选" onChange={e=>patchSelected({speaker:e.target.value})}/></label><label className="dialogue-tail-control">气泡指向<select aria-label="气泡指向" value={selectedPanel.dialogueTail || 'auto'} onChange={e => patchSelected({ dialogueTail: e.target.value as ComicPanel['dialogueTail'] })}><option value="auto">自动指向主体</option><option value="left">← 指向左侧人物</option><option value="right">→ 指向右侧人物</option><option value="top">↑ 指向上方人物</option><option value="bottom">↓ 指向下方人物</option></select></label><div className="sound-fields"><label>环境声<input aria-label="背景拟声词" value={selectedPanel.ambience} maxLength={6} placeholder="沙沙、滴答" onChange={e => updatePanel('ambience', e.target.value)} /></label><label>大字拟声词<div className="sfx-input"><Volume2 size={18} /><input aria-label="拟声词" value={selectedPanel.sfx} maxLength={8} onChange={e => updatePanel('sfx', e.target.value)} /></div></label></div>
+      </button><div className="panel-editor-grid"><div className="shot-editor"><div className="editable-text-field"><label htmlFor="panel-caption">旁白</label>{selectedPanel.caption && <button type="button" className="text-delete" aria-label="删除旁白" onClick={() => updatePanel('caption', '')}><Trash2 size={14} />删除</button>}<textarea id="panel-caption" aria-label="旁白" value={selectedPanel.caption} maxLength={28} onChange={e => updatePanel('caption', e.target.value)} placeholder="没有介绍就留空，让画面自己说话" /></div><div className="editable-text-field"><label htmlFor="panel-dialogue">人物对白</label>{selectedPanel.dialogue && <button type="button" className="text-delete" aria-label="删除对白" onClick={() => updatePanel('dialogue','')}><Trash2 size={14} />删除</button>}<textarea id="panel-dialogue" aria-label="对白" value={selectedPanel.dialogue} maxLength={48} onChange={e => updatePanel('dialogue', e.target.value)} placeholder={movie?"输入电影字幕":"输入台词，气泡会自动排版"} /></div><label className="dialogue-tail-control">说话人<input type="text" aria-label="说话人" maxLength={12} value={selectedPanel.speaker || ''} placeholder="可选" onChange={e=>patchSelected({speaker:e.target.value})}/></label>{!movie && <label className="dialogue-tail-control">气泡指向<select aria-label="气泡指向" value={selectedPanel.dialogueTail || 'auto'} onChange={e => patchSelected({ dialogueTail: e.target.value as ComicPanel['dialogueTail'] })}><option value="auto">自动指向主体</option><option value="left">← 指向左侧人物</option><option value="right">→ 指向右侧人物</option><option value="top">↑ 指向上方人物</option><option value="bottom">↓ 指向下方人物</option></select></label>}<div className="sound-fields"><label>环境声<input aria-label="背景拟声词" value={selectedPanel.ambience} maxLength={6} placeholder="沙沙、滴答" onChange={e => updatePanel('ambience', e.target.value)} /></label><label>大字拟声词<div className="sfx-input"><Volume2 size={18} /><input aria-label="拟声词" value={selectedPanel.sfx} maxLength={8} onChange={e => updatePanel('sfx', e.target.value)} /></div></label></div>
         <div className="sfx-palette" aria-label="常用拟声词">{['咔嚓','哗啦','叮！','砰！','扑通','唰——','沙沙','喵～'].map(word=>
           <button key={word} aria-pressed={selectedPanel.sfx===word&&!selectedPanel.sfxDisabled} onClick={()=>updatePanel('sfx',word)}>{word}</button>)}
-          <button onClick={()=>updatePanel('sfx','')}>清除</button></div></div><div className="panel-local-controls"><label>本地重新排布<select aria-label="漫画构图" value={selectedPanel.layout || 'full'} onChange={e => changeLayout(e.target.value as 'full' | 'half' | 'breakout')}><option value="full">通栏场景</option><option value="half">半栏细节（自动成对）</option><option value="breakout">跨页人物／关键动作</option></select></label><p>构图只在本机计算，不调用 AI。拖动长漫中的文字可避让主体；<button onClick={() => patchSelected({ overlayPositions: undefined })}>恢复自动避让</button></p><div className="motion-editor"><label><input type="checkbox" disabled={!selectedPanel.motionSrc} checked={!!selectedPanel.motionSrc && !!selectedPanel.motionEnabled} onChange={()=>togglePanelMotion(selectedPanel.id)}/> Live 原片回放</label><p>{selectedPanel.motionSrc?'本机预览使用原视频，发布时可选静音帧。':'请先关联原视频。'}</p></div></div></div><button className="primary-action panel-done" onClick={() => setPanelOpen(false)}>完成本格，继续看长漫 <Check size={17} /></button></section></div>}
+          <button onClick={()=>updatePanel('sfx','')}>清除</button></div></div><div className="panel-local-controls">{movie?<p>电影模式固定 16∶9，点击下方字幕可编辑。</p>:<><label>本地重新排布<select aria-label="漫画构图" value={selectedPanel.layout || 'full'} onChange={e => changeLayout(e.target.value as 'full' | 'half' | 'breakout')}><option value="full">通栏场景</option><option value="half">半栏细节（自动成对）</option><option value="breakout">跨页人物／关键动作</option></select></label><p>构图只在本机计算，不调用 AI。拖动长漫中的文字可避让主体；<button onClick={() => patchSelected({ overlayPositions: undefined })}>恢复自动避让</button></p></>}<div className="motion-editor"><label><input type="checkbox" disabled={!selectedPanel.motionSrc} checked={!!selectedPanel.motionSrc && !!selectedPanel.motionEnabled} onChange={()=>togglePanelMotion(selectedPanel.id)}/> Live 原片回放</label><p>{selectedPanel.motionSrc?'本机预览使用原视频，发布时可选静音帧。':'请先关联原视频。'}</p></div></div></div><button className="primary-action panel-done" onClick={() => setPanelOpen(false)}>完成本格，继续看长漫 <Check size={17} /></button></section></div>}
 
     {step === 2 && detailsOpen && <div className="editor-scrim" onClick={event => event.target === event.currentTarget && setDetailsOpen(false)}><section className="panel-editor compact-sheet" role="dialog" aria-modal="true" aria-label="故事信息"><header><div><span>STORY NOTES</span><h2>标题与理解依据</h2></div><button onClick={() => setDetailsOpen(false)} aria-label="关闭故事信息"><X size={20} /></button></header><div className="script-summary"><label htmlFor="manga-title">漫画标题</label><input id="manga-title" value={title} maxLength={24} onChange={e => setTitle(e.target.value)} onBlur={()=>{if(!title.trim())setTitle('我的漫画')}} />{centralIdea && <div className="central-idea"><span>全片主干</span><p>{centralIdea}</p>{storyBeats.length > 0 && <ol>{storyBeats.map(beat => <li key={beat.id}><b>{beat.narrativePurpose}</b>{beat.summary}</li>)}</ol>}</div>}<label htmlFor="manga-hint">故事梗概</label><textarea id="manga-hint" value={hint} maxLength={500} onChange={e => setHint(e.target.value)} /><p className="dialogue-source">{fileName} · {duration.toFixed(1)} 秒 · 本段最多 {pageBudget(duration)} 页。{analysisModel ? `${analysisModel} 已联合理解画面与语言。` : ''}<br />解说用于叙事，人物直接说话才进入对白气泡。</p>{audioAnalysis.transcript && <details className="transcript-review"><summary>核对本机语音转写（{audioAnalysis.transcript.length} 字）</summary><p>{audioAnalysis.transcript}</p></details>}</div>{cost && <div className="usage-receipt"><div><span>本次画面理解</span><b>{cost.credits} 积分 <small>约 ¥{cost.rmb.toFixed(4)}</small></b></div><dl><div><dt>输入 Token</dt><dd>{cost.inputTokens.toLocaleString()}</dd></div><div><dt>输出 Token</dt><dd>{cost.outputTokens.toLocaleString()}</dd></div></dl><p>K3.1 Pro 标准版估算：输入 ¥13 / MTok，输出 ¥68 / MTok。仅计入本次理解，重绘按格单独计量。</p></div>}</section></div>}
 
@@ -963,25 +986,27 @@ export default function Home() {
         <header><div><span>RENDERING · STYLE</span><h2>先选处理方式，再选风格</h2></div><button onClick={() => setStyleOpen(false)} aria-label="关闭画风选择"><X size={20} /></button></header>
         <div className="setting-section">
           <div className="style-mode-cards" role="tablist" aria-label="画面处理大类">
-            <button role="tab" aria-selected={draftMode === 'faithful'} className={draftMode === 'faithful' ? 'selected' : ''} onClick={() => setDraftMode('faithful')}><Brush size={21} /><span><small>本机处理 · 免费</small><b>本地漫画化</b><em>强化墨线、色块与网点，保留原片构图</em></span></button>
-            <button role="tab" aria-selected={draftMode === 'redraw'} className={draftMode === 'redraw' ? 'selected' : ''} disabled={!capabilities.redraw} onClick={() => setDraftMode('redraw')}><Sparkles size={21} /><span><small>云端 AI · 每格 {rate} 积分</small><b>AI 整格重绘</b><em>逐格生成漫画画面，不是套用影视滤镜</em></span></button>
+            <button role="tab" aria-selected={draftMode==='faithful' && !draftFilm} className={draftMode==='faithful' && !draftFilm?'selected':''} onClick={()=>{ setDraftMode('faithful'); if (!draftAnime) setDraftStyle('manga') }}><Brush size={21}/><span><b>AI 日漫</b><small>免费 · 线稿与人物绘制</small></span></button>
+            <button role="tab" aria-selected={draftFilm} className={draftFilm?'selected':''} onClick={()=>{setDraftMode('faithful'); if(!draftFilm)setDraftStyle(FILM_STYLES[0].id)}}><Clapperboard size={21}/><span><b>电影胶片</b><small>免费 · 宽银幕与字幕</small></span></button>
+            {capabilities.redraw && <button role="tab" aria-selected={draftMode==='redraw'} className={draftMode==='redraw'?'selected':''} onClick={()=>setDraftMode('redraw')}><Sparkles size={21}/><span><b>AI 整格重绘</b><small>每格 {rate} 积分</small></span></button>}
           </div>
-          <div className={`style-all-groups style-all-groups--${draftMode}`} aria-label={`${draftMode === 'faithful' ? '本地漫画化' : 'AI 整格重绘'}风格横向预览`}>
-            <section><h3>{draftMode === 'faithful' ? '选择漫画效果' : '选择 AI 漫画风格'}<span>{draftMode === 'faithful' ? `${STYLES.length} 种 · 真实处理预览` : `${AI_STYLES.length} 种 · AI 效果示意`}</span></h3>
-              <div className="style-modal-rail" ref={styleModalRailRef}>{(draftMode === 'faithful' ? STYLES : AI_STYLES).map(item => {
+          {draftAnime && inkSettings}
+          <div className={`style-all-groups style-all-groups--${draftMode}`} aria-label="风格横向预览">
+            <section><h3>{draftFilm?'电影胶片':draftMode==='faithful'?'AI 日漫':'AI 整格重绘'}<span>{styles.length} 种</span></h3>
+              <div className="style-modal-rail" ref={styleModalRailRef}>{styles.map(item => {
                 const selected = draftMode === 'faithful' ? draftStyle === item.id : draftAiStyle === item.id
-                return <button key={item.id} className={selected ? 'selected' : ''} aria-pressed={selected} data-preview-label={draftMode === 'faithful' ? '真实算法预览' : 'AI 效果示意'} onClick={() => { traceClientEvent('风格卡片已点选', { draftMode, draftStyle: item.id }); if (draftMode === 'faithful') setDraftStyle(item.id as StyleId); else setDraftAiStyle(item.id as AiStyleId) }}>
-                  <img src={styleShowcaseImage(STYLE_SHOWCASE.find(showcase => showcase.creationMode === draftMode && showcase.id === item.id)!)} alt={`${item.name}预览`} draggable={false} />
-                  <span><b>{item.name}</b><small>{item.subtitle}</small><em>{selected ? <><Check size={14} />当前已选</> : '点按选定'}</em></span>
+                return <button key={item.id} className={selected?'selected':''} aria-pressed={selected} data-preview-label={draftMode==='faithful'?'实际效果':'风格示意'} onClick={()=>{if(item.creationMode==='faithful')setDraftStyle(item.id);else setDraftAiStyle(item.id)}}>
+                  <img src={styleShowcaseImage(item)} alt={item.name+'预览'} draggable={false}/>
+                  <span><b>{item.name}</b><small>{item.subtitle}</small><em>{selected ? <><Check size={14}/>当前已选</> : '点按选定'}</em></span>
                 </button>
               })}</div>
-              <p className="style-modal-hint"><MoveHorizontal size={15} />{draftMode === 'faithful' ? '每张预览都由实际本地算法生成；应用后会重新处理画面' : 'AI 按所选风格逐格重新绘画；应用后会按格计费'}</p>
+              <p className="style-modal-hint"><MoveHorizontal size={15}/>{draftMode==='faithful'?'左右滑动下图，对比原帧和处理效果':'应用后将按格计费'}</p>
+              {draftSample?.creationMode==='faithful' && <div className="sm-preview sm-editor-preview"><Compare key={draftSample.id} item={draftSample}/></div>}
             </section>
           </div>
         </div>
-        {draftMode==='redraw' && !capabilities.redraw && <p>当前站点未接入云端重绘，请选择本地漫画。</p>}
         {styleConfirmation.reason && <p className="style-confirm-reason" role="status">{styleConfirmation.reason}</p>}
-        <button className="primary-action style-confirm" onClick={() => { if (step === 0) { commitStyleChoice(draftMode, draftStyle, draftAiStyle); setStyleOpen(false); toast.success('画风已选定，首页只会在当前大类内滑动') } else { void reprocessStyle() } }} disabled={styleConfirmation.disabled || (draftMode==='redraw' && (!capabilities.redraw || !isAuthenticated))} title={styleConfirmation.reason}>{styleDirty && (step === 2 || step === 3) && !busy && <RefreshCw size={17} />}{styleConfirmation.label}</button>
+        <button className="primary-action style-confirm" onClick={() => { if (step === 0) { commitStyleChoice(draftMode, draftStyle, draftAiStyle); setStyleOpen(false); toast.success('画风已选定，首页只会在当前大类内滑动') } else { void reprocessStyle() } }} disabled={styleConfirmation.disabled || (draftMode==='redraw' && (!capabilities.redraw || !isAuthenticated))} title={styleConfirmation.reason}>{styleDirty && (step === 2 || step === 3) && !busy && <RefreshCw size={17} />}{draftFilm && !styleConfirmation.disabled?"应用电影胶片":styleConfirmation.label}</button>
       </section>
     </div>}
 
@@ -990,8 +1015,9 @@ export default function Home() {
     {pending && <div className="sm-shade"><section className="sm-dialog" role="dialog" aria-label="生成设置">
       <button className="sm-close" aria-label="关闭" onClick={()=>setPending(undefined)}><X/></button>
       <h2>生成设置</h2><p>{pending.name} · {(pending.size/1048576).toFixed(1)} MB</p>
-      <label>漫画画风<StyleSelect mode={creationMode} style={style} aiStyle={aiStyle} change={commitStyleChoice}/></label>
-      {creationMode==='faithful' && style==='manga' && <p>本机 AI 绘制五官，适合清晰人像。侧脸仅重绘可见眼部，未检出人脸时只绘制全图线条和色块。首次下载约 15 MB，需 WebGL。</p>}
+      <label>画面风格<StyleSelect ready={capabilities.redraw} mode={creationMode} style={style} aiStyle={aiStyle} change={commitStyleChoice}/></label>
+      {creationMode==='faithful' && isAnimeStyle(style) && inkSettings}
+      {movie && <p>16∶9 电影画幅，上下保留黑边，旁白和对白显示在下方。本机调色，无需下载线稿模型。</p>}
       {creationMode==='faithful' && capabilities.ai && <label><input type="checkbox" checked={aiStory} onChange={e=>setAiStory(e.target.checked)}/> 用 AI 理解故事并编排分镜（按量计费）</label>}
       {paid && <label>剧情提示<input maxLength={500} value={hint} type="text" onChange={e=>setHint(e.target.value)} placeholder="可选，帮助确认人物关系和场景"/></label>}
       {creationMode==='faithful' && !aiStory && <>
@@ -1011,7 +1037,7 @@ export default function Home() {
       <button className="sun-btn" disabled={busy||blocked||authLoading} onClick={()=>{
         if (paid && wallet<100){toast.error('积分不足，请改为免费本地漫画');return}
         setPending(undefined);processVideo(pending)
-      }}><Sparkles size={18}/>{paid?'确认计费并生成':'免费生成漫画'}</button>}
+      }}><Sparkles size={18}/>{paid?'确认计费并生成':movie?'免费生成电影条漫':'免费生成漫画'}</button>}
     </section></div>}
     {publishOpen && <div className="sm-shade"><section className="sm-dialog" role="dialog" aria-label="分享作品">
       <button className="sm-close" aria-label="关闭" disabled={sharing} onClick={()=>setPublishOpen(false)}><X/></button>
@@ -1035,9 +1061,9 @@ export default function Home() {
     {help && <div className="sm-shade" onClick={()=>setHelp(false)}><section className="sm-dialog" role="dialog" aria-label="使用帮助" onClick={e=>e.stopPropagation()}>
       <button className="sm-close" aria-label="关闭" onClick={()=>setHelp(false)}><X/></button><h2>三步画出你的故事</h2>
       <h3>01 选一段视频</h3><p>上传 3 分钟内的短视频，推荐 H.264 MP4，可附带 SRT / VTT 字幕。{capabilities.asr ? '首次使用语音识别需下载模型，支持手动跳过。' : '本站暂未启用语音识别，可在生成后补充对白。'}</p>
-      <h3>02 挑画风，改对白</h3><p>本地漫画可免费生成。云端 AI 需站点接入，理解按 Token 结算，重绘按成功格计费。阅读页点「编辑漫画」，选画面可增删对白、调整气泡和开启 Live。</p>
-      <h3>03 把漫画发给朋友</h3><p>导出 JPG 或登录后生成网页链接。先分享再导出，二维码可直接打开你的漫画。撤销链接请前往「我的作品」。</p>
-      <h3>素材隐私</h3><p>请使用获得授权的素材。浏览器保留创作草稿。登录后分镜图片、文案会保存在账号中，本机 AI 不上传人脸关键点。云端 AI 会处理候选画面、角色参考和转写文字，生成图交由视觉模型检查漫画效果。原片与音轨留在本机，Live 帧仅在确认分享后公开。</p>
+      <h3>02 挑画风，改对白</h3><p>AI 日漫和电影胶片均可免费生成。线稿可选本机计算或本站云端计算。另行接入的故事理解按用量计费，整格重绘按成功格计费。阅读页点「编辑漫画」，选画面可增删对白、调整气泡和开启 Live。</p>
+      <h3>03 把漫画发给朋友</h3><p>导出 JPG 或登录后生成网页链接。{capabilities.privatePreview?'体验站的二维码只对有权限的人有效。':'先分享再导出，二维码可直接打开你的漫画。'}撤销链接请前往「我的作品」。</p>
+      <h3>素材隐私</h3><p>请使用获得授权的素材。浏览器保留创作草稿。登录后分镜图片、文案会保存在账号中，本机 AI 不上传人脸关键点。选择云端线稿时，本站会接收缩小的分镜图片。付费理解和重绘另需处理候选画面、角色参考和转写文字。原片与音轨留在本机，Live 帧仅在确认分享后公开。</p>
     </section></div>}
     {loginOpen && <div className="sm-shade auth-shade" role="dialog" aria-label="登录注册"><Login onDone={()=>setLoginOpen(false)}/></div>}
     {jobsOpen && <div className="jobs-drawer" role="dialog" aria-modal="true" aria-label="我的作品" onClick={e => e.target === e.currentTarget && setJobsOpen(false)}><section className="jobs-panel"><header><div><span>ACCOUNT · PROJECTS</span><h2>{user?.name || '我的账号'}的作品</h2></div><button onClick={() => setJobsOpen(false)} aria-label="关闭">关闭</button></header>{jobs.length ? jobs.map(job => <button className="job-row" key={job.id} onClick={() => resumeJob(job.id)}><span><b>{job.title}</b><small>{job.stage}</small></span><strong>{job.progress}%</strong></button>) : <p>还没有作品。上传视频后，已保存阶段会出现在这里。</p>}<Published/><footer className="account-footer"><span>作品与余额已绑定当前登录账号</span><button onClick={() => { setJobsOpen(false); logout() }}>退出登录</button></footer></section></div>}

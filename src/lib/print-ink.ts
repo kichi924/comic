@@ -1,4 +1,5 @@
-import type { StyleId } from './styles'
+import { isFilmStyle, type InkStyleId, type StyleId } from './styles'
+import { gradeFilm } from './film-grade'
 
 type Brush = {
   filter: 'none' // 同一组像素运算覆盖 Safari 和 Chromium，不依赖 ctx.filter 的实现。
@@ -13,7 +14,7 @@ type Brush = {
 }
 
 // 每套明度阶梯都有独立的暗部、半影、中间色、亮部、留白，线色单独取第一档。
-export const LOCAL_STYLE_RECIPES: Record<StyleId, Brush> = {
+export const LOCAL_STYLE_RECIPES: Record<InkStyleId, Brush> = {
   manga: {
     filter: 'none', levels: 5, mix: 1, line: 1.06, tone: 'none',
     ramp: [0x21192e, 0x514265, 0xe4a495, 0xffdac0, 0xfffdf3],
@@ -212,6 +213,9 @@ function* passes(data: Uint8ClampedArray, width: number, height: number, style: 
     data.length !== 4 * width * height
   )
     throw new Error('原帧尺寸无效')
+  if (isFilmStyle(style)) return yield* gradeFilm(data, width, height, style)
+  if (style === 'mangaMono' || style === 'mangaSketch') style = 'noir'
+  if (style === 'mangaBlush') style = 'romance'
   const brush = LOCAL_STYLE_RECIPES[style]
   const line = strength ?? brush.line
   const { ramp, chroma, tone, grain } = brush

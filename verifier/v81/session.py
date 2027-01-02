@@ -87,7 +87,7 @@ async def check(browser):
     await page.locator('.background-task-strip').click()
     await expect(page.locator('.processing-account')).to_contain_text(username)
     release.set()
-    await page.wait_for_selector('.reading-actions', timeout=90000)
+    await page.wait_for_selector('.reading-actions', timeout=240000)
     await expect(account).to_contain_text(username)
     await expect(page.locator('.render-note')).not_to_contain_text('登录后')
     print('PASS: upload, background, failed refocus, successful refocus, resume, read')

@@ -9,12 +9,14 @@ type App = Hono<{ Bindings: HttpBindings }>;
 export function serveStaticFiles(app: App) {
   const distPath = path.resolve(import.meta.dirname, "../dist/public");
 
-  // The downloaded HTML reader loads this public OFL font from a file: URL.
+  // New and earlier downloaded readers load these public OFL fonts from file: URLs.
   // Other assets and API responses retain their existing origin restrictions.
-  app.use("/fonts/zcool-kuaile/regular.woff2", async (c, next) => {
-    await next();
-    if (c.res.ok) c.res.headers.set("Access-Control-Allow-Origin", "*");
-  });
+  for (const family of ["ma-shan-zheng", "zcool-kuaile"]) {
+    app.use(`/fonts/${family}/regular.woff2`, async (c, next) => {
+      await next();
+      if (c.res.ok) c.res.headers.set("Access-Control-Allow-Origin", "*");
+    });
+  }
 
   app.use("*", serveStatic({ root: "./dist/public" }));
 

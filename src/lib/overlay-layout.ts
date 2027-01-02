@@ -1,6 +1,7 @@
 import { balanceHalfPanels } from '@contracts/comic-rules'
 import type { ComicPanel, SubjectBox } from '@/types'
 import { SPEECH_BUBBLE_HEIGHT, SPEECH_BUBBLE_WIDTH } from './speech-bubble'
+import { isFilmStyle } from './styles'
 
 export type OverlayKind = 'caption' | 'dialogue' | 'ambience' | 'sfx'
 export type DialogueTailSide = Exclude<NonNullable<ComicPanel['dialogueTail']>, 'auto'>
@@ -98,8 +99,10 @@ export type Lettering = LetterBox & {
   rect: Rect
   outside: boolean
   bubble?: ReturnType<typeof dialogueBubbleGeometry>
+  subtitle?: { color: string, weight: number }
 }
-export type PanelLayout = { frame: Size, height: number, lettering: Lettering[] }
+export type CinemaScreen = { y: number, height: number, fit: 'contain' | 'cover', position: number }
+export type PanelLayout = { frame: Size, height: number, lettering: Lettering[], screen?: CinemaScreen }
 
 // Use the same breaks in browser SVG and canvas export. Never truncate a transcript.
 // Keep punctuation off the beginning of a line when there is room to move one character.
@@ -179,7 +182,7 @@ export function letteringLines(item: Lettering) {
   const x = item.width * (side === 'left' ? .55 : side === 'right' ? .45 : .5)
   let y = item.height * (side === 'bottom' ? .415 : side === 'top' ? .585 : .5) - textHeight(item.lines) / 2
   return item.lines.map(run => {
-    const center = { ...run, x: item.kind === 'caption' ? 32 : x, y: y + lineHeight(run) / 2 }
+    const center = { ...run, x: item.kind === 'caption' && !item.subtitle ? 32 : x, y: y + lineHeight(run) / 2 }
     y += lineHeight(run)
     return center
   })
@@ -247,6 +250,101 @@ function place(frame: Size, size: Size, occupied: Rect[], preferred: Point): Rec
 
 function center(rect: Rect, frame: Size) {
   return { x: (rect.x + rect.width / 2) / frame.width * 100, y: (rect.y + rect.height / 2) / frame.height * 100 }
+}
+
+// Use the entire width of a landscape shot when cropping the sky and ground
+// is safe. Keep the source intact for portraits, panoramas and busy close-ups.
+function cinemaScreen(panel: ComicPanel, y: number, height: number): CinemaScreen {
+  const ratio = sourceRatio(panel)
+  const visible = ratio * height / COMIC_EXPORT_CONTENT_WIDTH
+  const full: CinemaScreen = { y, height, fit: 'contain', position: 50 }
+  if (ratio < 1.5 || visible < .64 || visible >= 1) return full
+  const crop = (1 - visible) * 100
+  let min = 0, max = crop
+  const protectedBoxes = [panel.faceBox, panel.keyObjectBox]
+  // The local saliency box often spans the full height of a person or a landscape.
+  // Preserve the centre of interest without forcing side mattes on every 16:9 shot.
+  if (!protectedBoxes.some(Boolean) && panel.subjectBox) {
+    const subject=panel.subjectBox
+    const trim=Math.max(0,subject.height-(visible*100-8))
+    protectedBoxes.push({...subject,y:subject.y+trim*.3,height:subject.height-trim})
+  }
+  for (const box of protectedBoxes) {
+    if (!box) continue
+    min = Math.max(min, Math.min(100, box.y + box.height + 3) - visible * 100)
+    max = Math.min(max, Math.max(0, box.y - 3))
+  }
+  if (min > max) return full
+  return { y, height, fit: 'cover', position: clamp(.35 * crop, min, max) * 100 / crop }
+}
+
+// A wide poster pairs a left-hand title with a close-up opposite it. Aim the
+// crop at the face when possible, even with a subject at the edge of a shot.
+export function posterFocus(panel: ComicPanel) {
+  const ratio = sourceRatio(panel)
+  const face = panel.faceBox || panel.subjectBox
+  if (!face || ratio <= 0) return { x: .5, y: .35 }
+  const target = .62 * 16 / 9
+  const focus = (visible: number, center: number, anchor: number) =>
+    visible >= 1 ? .5 : clamp((center / 100 - anchor * visible) / (1 - visible), 0, 1)
+  return {
+    x: focus(target / ratio, face.x + face.width / 2, .6),
+    y: focus(ratio / target, face.y + face.height / 2, .44),
+  }
+}
+
+// All renderers use the same 16:9 frame. The matte is part of that frame,
+// so neither running a Live clip nor editing a subtitle can hide the image.
+function cinemaLayout(panel: ComicPanel): PanelLayout {
+  const width = COMIC_EXPORT_CONTENT_WIDTH
+  const height = width * 9 / 16
+  const lettering: Lettering[] = []
+  const sound = (['ambience', 'sfx'] as const).filter(kind =>
+    panel[kind]?.trim() && !(kind === 'sfx' && panel.sfxDisabled))
+  const soundWidth = (width - 80) / Math.max(1, sound.length)
+  let top = 54
+  for (const [i, kind] of sound.entries()) {
+    const text = '〔' + panel[kind].trim().replace(/[\r\n]+/g, ' ') + '〕'
+    const fontSize = clamp(Math.floor(soundWidth / Array.from(text).length), 12, 34)
+    const lines = wrap(text, Math.floor(soundWidth / fontSize)).map(text => ({ text, fontSize }))
+    top = Math.max(top, textHeight(lines) + 10)
+    const rect = { x: 40 + soundWidth * i, y: 0, width: soundWidth, height: top }
+    lettering.push({ kind, rect, width: soundWidth, height: top, outside: false, lines, subtitle: { color: '#ddd6ca', weight: 500 } })
+  }
+  for (const item of lettering) item.height = item.rect.height = top
+
+  const caption = panel.caption?.trim()
+  const dialogue = panel.dialogue?.trim()
+  const speaker = dialogue && panel.speaker?.trim()
+  const text = { caption, dialogue: speaker ? speaker + '　' + dialogue : dialogue }
+  const kinds = (['caption', 'dialogue'] as const).filter(kind => text[kind])
+  let rows: Lettering[] = []
+  let bottom = 70
+  // Preserve long transcripts in older shares too. Reduce type only when
+  // normal subtitle lines would take up over a third of the frame.
+  for (const size of [42, 39, 36, 33, 30, 26, 22, 18, 15, 12]) {
+    rows = kinds.map(kind => {
+      const narration = kind === 'caption'
+      const fontSize = narration ? Math.min(size, 37) : size
+      const value = text[kind].replace(/[\r\n]+/g, ' ')
+      const count = Array.from(value).length
+      const limit = Math.floor((width - 64) / fontSize)
+      const balanced = Math.min(limit, Math.ceil(count / Math.ceil(count / limit)) + 1)
+      const lines = wrap(value, balanced).map(text => ({ text, fontSize }))
+      const rect = { x: 32, y: 0, width: width - 64, height: textHeight(lines) }
+      const subtitle = narration ? { color: '#f3d8ad', weight: 500 } : { color: '#fff', weight: 600 }
+      return { kind, rect, width: rect.width, height: rect.height, lines, outside: false, subtitle }
+    })
+    bottom = Math.max(70, 16 + rows.reduce((sum, row) => sum + row.height, 0))
+    if (bottom <= 190) break
+  }
+  let y = height - bottom + (bottom - rows.reduce((sum, row) => sum + row.height, 0)) / 2
+  for (const row of rows) {
+    row.rect.y = y
+    y += row.height
+    lettering.push(row)
+  }
+  return { frame: { width, height }, height, lettering, screen: cinemaScreen(panel, top, height - bottom - top) }
 }
 
 export function layoutPanel(input: ComicPanel, index = 0): PanelLayout {
@@ -325,7 +423,8 @@ export function exportCaptionBand(panel: ComicPanel, width: number) {
 type PositionedPanel = { panel: ComicPanel, index: number, layout: PanelLayout }
 export type ComicPage = { page: number, panels: PositionedPanel[] }
 
-export function buildComicPages(panels: ComicPanel[]): ComicPage[] {
+export function buildComicPages(panels: ComicPanel[], styleId?: string): ComicPage[] {
+  const film = isFilmStyle(styleId)
   const groups = new Map<number, { panel: ComicPanel, index: number }[]>()
   panels.forEach((panel, index) => {
     const page = panel.page || Math.floor(index / 3) + 1
@@ -334,8 +433,8 @@ export function buildComicPages(panels: ComicPanel[]): ComicPage[] {
   })
   return Array.from(groups, ([page, items]) => ({
     page,
-    panels: balanceHalfPanels(items.map(item => item.panel)).map((panel, i) => ({
-      panel, index: items[i].index, layout: layoutPanel(panel, items[i].index),
+    panels: balanceHalfPanels(items.map(item => film ? { ...item.panel, layout: 'full' as const } : item.panel)).map((panel, i) => ({
+      panel, index: items[i].index, layout: film ? cinemaLayout(panel) : layoutPanel(panel, items[i].index),
     })),
   }))
 }
